@@ -1,4 +1,4 @@
-    import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
     import 'package:shared_preferences/shared_preferences.dart';
     import 'dart:convert';
 
@@ -125,34 +125,95 @@
 
       Future<void> addProject() async {
         final controller = TextEditingController();
-        final name = await showDialog<String>(
+        String selectedType = 'Reforma';
+
+        final result = await showDialog<Map<String, String>>(
           context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('Nuevo proyecto'),
-            content: TextField(
-              controller: controller,
-              autofocus: true,
-              decoration: const InputDecoration(labelText: 'Nombre del proyecto'),
+          builder: (context) => StatefulBuilder(
+            builder: (context, setDialogState) => AlertDialog(
+              title: const Text('Nuevo proyecto'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      '¿Qué tipo de proyecto quieres crear?',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        ChoiceChip(
+                          avatar: const Icon(Icons.home_repair_service, size: 18),
+                          label: const Text('Reforma'),
+                          selected: selectedType == 'Reforma',
+                          onSelected: (_) {
+                            setDialogState(() => selectedType = 'Reforma');
+                          },
+                        ),
+                        ChoiceChip(
+                          avatar: const Icon(Icons.apartment, size: 18),
+                          label: const Text('Construcción'),
+                          selected: selectedType == 'Construcción',
+                          onSelected: (_) {
+                            setDialogState(() => selectedType = 'Construcción');
+                          },
+                        ),
+                        ChoiceChip(
+                          avatar: const Icon(Icons.build, size: 18),
+                          label: const Text('Mantenimiento'),
+                          selected: selectedType == 'Mantenimiento',
+                          onSelected: (_) {
+                            setDialogState(() => selectedType = 'Mantenimiento');
+                          },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    TextField(
+                      controller: controller,
+                      autofocus: true,
+                      textCapitalization: TextCapitalization.sentences,
+                      decoration: const InputDecoration(
+                        labelText: 'Nombre del proyecto',
+                        hintText: 'Ej. Reforma Toledo 50',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancelar'),
+                ),
+                FilledButton(
+                  onPressed: () {
+                    final name = controller.text.trim();
+                    if (name.isEmpty) return;
+                    Navigator.pop(context, {
+                      'name': name,
+                      'type': selectedType,
+                    });
+                  },
+                  child: const Text('Crear'),
+                ),
+              ],
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancelar'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(context, controller.text.trim()),
-                child: const Text('Crear'),
-              ),
-            ],
           ),
         );
+
         controller.dispose();
-        if (name == null || name.isEmpty) return;
+        if (result == null) return;
+
         setState(() {
           projects.add({
-            'name': name,
-            'type': 'Reforma',
-            'spaces': <Map<String, dynamic>>[],
+            'name': result['name']!,
+            'type': result['type']!,
+              'spaces': <Map<String, dynamic>>[],
           });
         });
         await saveProjects();
@@ -366,7 +427,7 @@
 
       @override
       Widget build(BuildContext context) {
-        final currentSpaces = spaces;
+          final currentSpaces = spaces;
         return Scaffold(
           appBar: AppBar(title: Text(widget.project['name'] ?? 'Espacios')),
           floatingActionButton: FloatingActionButton.extended(
@@ -580,7 +641,7 @@
                               style: TextStyle(fontWeight: FontWeight.bold))),
                       _field(controllers['length']!, 'Longitud', number: true),
                       _field(controllers['width']!, 'Anchura', number: true),
-                      _field(controllers['height']!, 'Altura', number: true),
+_field(controllers['height']!, 'Altura', number: true),
                       _field(controllers['observations']!, 'Observaciones', maxLines: 3),
                     ],
                   ),
@@ -700,3 +761,5 @@
       }
     }
 
+
+                        
