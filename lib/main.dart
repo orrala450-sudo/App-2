@@ -154,6 +154,10 @@ const Map<String, List<String>> taskCatalog = {
   ],
 };
 
+const List<String> units = [
+  'ud', 'm', 'm²', 'm³', 'kg', 't', 'h', 'día', 'l',
+];
+
 class ProjectsPage extends StatefulWidget {
   const ProjectsPage({super.key});
 
@@ -199,7 +203,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
     final nameController = TextEditingController();
     String type = 'Reforma';
 
-    final result = await showDialog<Map<String, dynamic>>(
+    final result = await showDialog<Map<String, String>>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
@@ -255,6 +259,8 @@ class _ProjectsPageState extends State<ProjectsPage> {
       ),
     );
 
+    nameController.dispose();
+
     if (result == null) return;
 
     setState(() {
@@ -271,18 +277,18 @@ class _ProjectsPageState extends State<ProjectsPage> {
   Future<void> deleteProject(int index) async {
     final confirm = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('Eliminar proyecto'),
         content: const Text(
           '¿Quieres eliminar este proyecto y todo su contenido?',
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, false),
+            onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text('Cancelar'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Eliminar'),
           ),
         ],
@@ -296,13 +302,12 @@ class _ProjectsPageState extends State<ProjectsPage> {
   }
 
   Future<void> duplicateProject(int index) async {
-    final copy = jsonDecode(jsonEncode(projects[index]));
+    final copy = Map<String, dynamic>.from(
+      jsonDecode(jsonEncode(projects[index])),
+    );
     copy['name'] = '${copy['name']} (copia)';
 
-    setState(() {
-      projects.add(Map<String, dynamic>.from(copy));
-    });
-
+    setState(() => projects.add(copy));
     await saveProjects();
   }
 
@@ -374,13 +379,15 @@ class _ProjectsPageState extends State<ProjectsPage> {
                           await Navigator.push(
                             context,
                             MaterialPageRoute(
-                              builder: (_) => SpacesPage(
+                              builder: (context) => SpacesPage(
                                 project: project,
                                 onSave: saveProjects,
                               ),
                             ),
                           );
-                          if (mounted) setState(() {});
+
+                          if (!mounted) return;
+                          setState(() {});
                           await saveProjects();
                         },
                       ),
@@ -406,15 +413,19 @@ class SpacesPage extends StatefulWidget {
 }
 
 class _SpacesPageState extends State<SpacesPage> {
-  List<Map<String, dynamic>> get spaces =>
-      (widget.project['spaces'] as List)
-          .map((item) => Map<String, dynamic>.from(item))
-          .toList();
+  List<Map<String, dynamic>> get spaces {
+    return (widget.project['spaces'] as List)
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+  }
 
-  List<String> get availableCategories =>
-      categories[widget.project['type']] ?? [];
+  List<String> get availableCategories {
+    return categories[widget.project['type']] ?? [];
+  }
 
   Future<void> addSpace() async {
+    if (availableCategories.isEmpty) return;
+
     String category = availableCategories.first;
     final nameController = TextEditingController();
 
@@ -475,6 +486,8 @@ class _SpacesPageState extends State<SpacesPage> {
       ),
     );
 
+    nameController.dispose();
+
     if (result == null) return;
 
     final name = result['name']!.isEmpty
@@ -505,9 +518,7 @@ class _SpacesPageState extends State<SpacesPage> {
         title: const Text('Editar espacio'),
         content: TextField(
           controller: controller,
-          decoration: const InputDecoration(
-            labelText: 'Nombre',
-          ),
+          decoration: const InputDecoration(labelText: 'Nombre'),
         ),
         actions: [
           TextButton(
@@ -525,6 +536,8 @@ class _SpacesPageState extends State<SpacesPage> {
       ),
     );
 
+    controller.dispose();
+
     if (name == null || name.isEmpty) return;
 
     setState(() {
@@ -539,16 +552,18 @@ class _SpacesPageState extends State<SpacesPage> {
   Future<void> removeSpace(int index) async {
     final confirm = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('Eliminar espacio'),
-        content: const Text('¿Quieres eliminar este espacio y sus partidas?'),
+        content: const Text(
+          '¿Quieres eliminar este espacio y sus partidas?',
+        ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, false),
+            onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text('Cancelar'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Eliminar'),
           ),
         ],
@@ -561,6 +576,7 @@ class _SpacesPageState extends State<SpacesPage> {
         updated.removeAt(index);
         widget.project['spaces'] = updated;
       });
+
       await widget.onSave();
     }
   }
@@ -575,7 +591,7 @@ class _SpacesPageState extends State<SpacesPage> {
 
     await showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('Resumen del proyecto'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -599,7 +615,7 @@ class _SpacesPageState extends State<SpacesPage> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(dialogContext),
             child: const Text('Cerrar'),
           ),
         ],
@@ -655,8 +671,11 @@ class _SpacesPageState extends State<SpacesPage> {
                     ),
                     trailing: PopupMenuButton<String>(
                       onSelected: (value) {
-                        if (value == 'edit') renameSpace(index);
-                        if (value == 'delete') removeSpace(index);
+                        if (value == 'edit') {
+                          renameSpace(index);
+                        } else if (value == 'delete') {
+                          removeSpace(index);
+                        }
                       },
                       itemBuilder: (context) => const [
                         PopupMenuItem(
@@ -670,14 +689,4 @@ class _SpacesPageState extends State<SpacesPage> {
                       ],
                     ),
                     onTap: () async {
-                      await Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => TasksPage(
-                            space: space,
-                            onSave: widget.onSave,
-                          ),
-                        ),
-                      );
-                      if (mounted) setState(() {});
-                      
+             
