@@ -1,8 +1,10 @@
+
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
   runApp(const ObraManagerApp());
 }
 
@@ -19,11 +21,138 @@ class ObraManagerApp extends StatelessWidget {
           seedColor: const Color(0xFF176B87),
         ),
         useMaterial3: true,
+        scaffoldBackgroundColor: const Color(0xFFF4F6F8),
       ),
       home: const ProjectsPage(),
     );
   }
 }
+
+const Map<String, List<String>> categories = {
+  'Reforma': [
+    'Baños', 'Cocinas', 'Dormitorios', 'Salones',
+    'Pasillos y recibidores', 'Terrazas y balcones',
+    'Fachadas', 'Cubiertas y tejados', 'Garajes',
+    'Locales comerciales', 'Oficinas', 'Escaleras',
+    'Zonas comunes', 'Instalaciones generales',
+    'Reforma integral', 'Otros',
+  ],
+  'Construcción': [
+    'Vivienda unifamiliar', 'Edificio residencial',
+    'Local comercial', 'Oficina', 'Nave industrial',
+    'Ampliación de vivienda', 'Garaje', 'Piscina',
+    'Cerramientos y vallados', 'Urbanización',
+    'Cimentación', 'Estructura', 'Otros',
+  ],
+  'Mantenimiento': [
+    'Fontanería', 'Electricidad', 'Climatización',
+    'Calefacción', 'Albañilería', 'Pintura',
+    'Carpintería', 'Cerrajería',
+    'Cubiertas e impermeabilización', 'Fachadas',
+    'Saneamiento y desagües', 'Ascensores',
+    'Jardinería', 'Limpieza', 'PCI',
+    'Mantenimiento preventivo',
+    'Mantenimiento correctivo', 'Otros',
+  ],
+};
+
+const Map<String, List<String>> taskCatalog = {
+  'Baños': [
+    'Demolición de revestimientos',
+    'Retirada de sanitarios',
+    'Retirada de escombros',
+    'Albañilería',
+    'Impermeabilización',
+    'Alicatado de paredes',
+    'Solado de pavimento',
+    'Falso techo',
+    'Instalación de fontanería',
+    'Instalación de desagües',
+    'Instalación de inodoro',
+    'Instalación de lavabo',
+    'Instalación de grifería',
+    'Instalación de ducha',
+    'Instalación de mampara',
+    'Instalación eléctrica',
+    'Puntos de luz',
+    'Enchufes',
+    'Pintura',
+    'Limpieza final',
+  ],
+  'Cocinas': [
+    'Demolición',
+    'Retirada de mobiliario',
+    'Retirada de escombros',
+    'Albañilería',
+    'Alicatado',
+    'Solado',
+    'Falso techo',
+    'Instalación de fontanería',
+    'Tomas de agua',
+    'Desagües',
+    'Instalación de fregadero',
+    'Instalación de grifería',
+    'Instalación eléctrica',
+    'Enchufes',
+    'Puntos de luz',
+    'Mobiliario de cocina',
+    'Encimera',
+    'Electrodomésticos',
+    'Pintura',
+    'Limpieza final',
+  ],
+  'Dormitorios': [
+    'Demolición',
+    'Tabiquería',
+    'Pladur',
+    'Aislamiento',
+    'Falso techo',
+    'Instalación eléctrica',
+    'Enchufes',
+    'Puntos de luz',
+    'Pintura',
+    'Solado',
+    'Rodapié',
+    'Puerta',
+    'Limpieza final',
+  ],
+  'Oficinas': [
+    'Demolición',
+    'Tabiquería',
+    'Pladur',
+    'Aislamiento acústico',
+    'Falso techo',
+    'Instalación eléctrica',
+    'Iluminación',
+    'Enchufes',
+    'Cableado de datos',
+    'Fontanería',
+    'Climatización',
+    'Solado',
+    'Pintura',
+    'Puertas',
+    'Limpieza final',
+  ],
+  'default': [
+    'Demolición',
+    'Retirada de materiales',
+    'Gestión de residuos',
+    'Albañilería',
+    'Tabiquería',
+    'Pladur',
+    'Aislamiento',
+    'Impermeabilización',
+    'Fontanería',
+    'Electricidad',
+    'Climatización',
+    'Pintura',
+    'Solado',
+    'Revestimientos',
+    'Carpintería',
+    'Cerrajería',
+    'Limpieza final',
+  ],
+};
 
 class ProjectsPage extends StatefulWidget {
   const ProjectsPage({super.key});
@@ -34,33 +163,7 @@ class ProjectsPage extends StatefulWidget {
 
 class _ProjectsPageState extends State<ProjectsPage> {
   List<Map<String, dynamic>> projects = [];
-
-  final categories = {
-    'REFORMA': [
-      'Baños', 'Cocinas', 'Dormitorios', 'Salones',
-      'Pasillos y recibidores', 'Terrazas y balcones',
-      'Fachadas', 'Cubiertas y tejados', 'Garajes',
-      'Locales comerciales', 'Oficinas', 'Escaleras',
-      'Zonas comunes', 'Instalaciones generales',
-      'Reforma integral', 'Otros'
-    ],
-    'CONSTRUCCIÓN': [
-      'Vivienda unifamiliar', 'Edificio residencial',
-      'Local comercial', 'Oficina', 'Nave industrial',
-      'Ampliación de vivienda', 'Garaje', 'Piscina',
-      'Cerramientos y vallados', 'Urbanización',
-      'Cimentación', 'Estructura', 'Otros'
-    ],
-    'MANTENIMIENTO': [
-      'Fontanería', 'Electricidad', 'Climatización',
-      'Calefacción', 'Albañilería', 'Pintura',
-      'Carpintería', 'Cerrajería',
-      'Cubiertas e impermeabilización', 'Fachadas',
-      'Saneamiento y desagües', 'Ascensores',
-      'Jardinería', 'Limpieza', 'PCI',
-      'Preventivo', 'Correctivo', 'Otros'
-    ],
-  };
+  bool loading = true;
 
   @override
   void initState() {
@@ -70,47 +173,53 @@ class _ProjectsPageState extends State<ProjectsPage> {
 
   Future<void> loadProjects() async {
     final prefs = await SharedPreferences.getInstance();
-    final data = prefs.getString('projects');
+    final saved = prefs.getString('obra_manager_projects');
 
-    if (data != null) {
-      setState(() {
-        projects = List<Map<String, dynamic>>.from(
-          jsonDecode(data).map(
-            (item) => Map<String, dynamic>.from(item),
-          ),
-        );
-      });
+    if (saved != null) {
+      final decoded = jsonDecode(saved) as List;
+      projects = decoded
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList();
+    }
+
+    if (mounted) {
+      setState(() => loading = false);
     }
   }
 
   Future<void> saveProjects() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('projects', jsonEncode(projects));
+    await prefs.setString(
+      'obra_manager_projects',
+      jsonEncode(projects),
+    );
   }
 
   Future<void> createProject() async {
-    String name = '';
-    String type = 'REFORMA';
+    final nameController = TextEditingController();
+    String type = 'Reforma';
 
-    await showDialog(
+    final result = await showDialog<Map<String, dynamic>>(
       context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, update) => AlertDialog(
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
           title: const Text('Nuevo proyecto'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               TextField(
+                controller: nameController,
                 decoration: const InputDecoration(
                   labelText: 'Nombre del proyecto',
+                  border: OutlineInputBorder(),
                 ),
-                onChanged: (value) => name = value,
               ),
-              const SizedBox(height: 15),
+              const SizedBox(height: 16),
               DropdownButtonFormField<String>(
                 value: type,
                 decoration: const InputDecoration(
                   labelText: 'Tipo de proyecto',
+                  border: OutlineInputBorder(),
                 ),
                 items: categories.keys.map((item) {
                   return DropdownMenuItem(
@@ -119,31 +228,25 @@ class _ProjectsPageState extends State<ProjectsPage> {
                   );
                 }).toList(),
                 onChanged: (value) {
-                  if (value != null) update(() => type = value);
+                  if (value != null) {
+                    setDialogState(() => type = value);
+                  }
                 },
               ),
             ],
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => Navigator.pop(dialogContext),
               child: const Text('Cancelar'),
             ),
             FilledButton(
               onPressed: () {
-                if (name.trim().isEmpty) return;
-
-                setState(() {
-                  projects.add({
-                    'id': DateTime.now().millisecondsSinceEpoch.toString(),
-                    'name': name.trim(),
-                    'type': type,
-                    'spaces': [],
-                  });
+                if (nameController.text.trim().isEmpty) return;
+                Navigator.pop(dialogContext, {
+                  'name': nameController.text.trim(),
+                  'type': type,
                 });
-
-                saveProjects();
-                Navigator.pop(context);
               },
               child: const Text('Crear'),
             ),
@@ -151,20 +254,56 @@ class _ProjectsPageState extends State<ProjectsPage> {
         ),
       ),
     );
+
+    if (result == null) return;
+
+    setState(() {
+      projects.add({
+        'name': result['name'],
+        'type': result['type'],
+        'spaces': <Map<String, dynamic>>[],
+      });
+    });
+
+    await saveProjects();
   }
 
-  void deleteProject(int index) {
-    setState(() => projects.removeAt(index));
-    saveProjects();
+  Future<void> deleteProject(int index) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Eliminar proyecto'),
+        content: const Text(
+          '¿Quieres eliminar este proyecto y todo su contenido?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Eliminar'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true) {
+      setState(() => projects.removeAt(index));
+      await saveProjects();
+    }
   }
 
-  void duplicateProject(int index) {
+  Future<void> duplicateProject(int index) async {
     final copy = jsonDecode(jsonEncode(projects[index]));
-    copy['id'] = DateTime.now().millisecondsSinceEpoch.toString();
     copy['name'] = '${copy['name']} (copia)';
 
-    setState(() => projects.add(Map<String, dynamic>.from(copy)));
-    saveProjects();
+    setState(() {
+      projects.add(Map<String, dynamic>.from(copy));
+    });
+
+    await saveProjects();
   }
 
   @override
@@ -176,62 +315,78 @@ class _ProjectsPageState extends State<ProjectsPage> {
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
       ),
-      body: projects.isEmpty
-          ? const Center(
-              child: Text('Todavía no tienes proyectos'),
-            )
-          : ListView.builder(
-              padding: const EdgeInsets.all(16),
-              itemCount: projects.length,
-              itemBuilder: (context, index) {
-                final project = projects[index];
-
-                return Card(
-                  child: ListTile(
-                    leading: const CircleAvatar(
-                      child: Icon(Icons.construction),
-                    ),
-                    title: Text(project['name']),
-                    subtitle: Text(project['type']),
-                    onTap: () async {
-                      await Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => SpacesPage(
-                            project: project,
-                            onSave: saveProjects,
-                            categories: categories,
-                          ),
-                        ),
-                      );
-                      setState(() {});
-                      saveProjects();
-                    },
-                    trailing: PopupMenuButton<String>(
-                      onSelected: (value) {
-                        if (value == 'delete') deleteProject(index);
-                        if (value == 'duplicate') duplicateProject(index);
-                      },
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(
-                          value: 'duplicate',
-                          child: Text('Duplicar'),
-                        ),
-                        PopupMenuItem(
-                          value: 'delete',
-                          child: Text('Eliminar'),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: createProject,
         icon: const Icon(Icons.add),
         label: const Text('Nuevo proyecto'),
       ),
+      body: loading
+          ? const Center(child: CircularProgressIndicator())
+          : projects.isEmpty
+              ? const Center(
+                  child: Text(
+                    'Todavía no tienes proyectos.\nPulsa «Nuevo proyecto» para comenzar.',
+                    textAlign: TextAlign.center,
+                  ),
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: projects.length,
+                  itemBuilder: (context, index) {
+                    final project = projects[index];
+                    final spaces = project['spaces'] as List;
+
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      child: ListTile(
+                        leading: const CircleAvatar(
+                          child: Icon(Icons.construction),
+                        ),
+                        title: Text(
+                          project['name'],
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        subtitle: Text(
+                          '${project['type']} · ${spaces.length} espacios',
+                        ),
+                        trailing: PopupMenuButton<String>(
+                          onSelected: (value) {
+                            if (value == 'delete') {
+                              deleteProject(index);
+                            } else if (value == 'duplicate') {
+                              duplicateProject(index);
+                            }
+                          },
+                          itemBuilder: (context) => const [
+                            PopupMenuItem(
+                              value: 'duplicate',
+                              child: Text('Duplicar'),
+                            ),
+                            PopupMenuItem(
+                              value: 'delete',
+                              child: Text('Eliminar'),
+                            ),
+                          ],
+                        ),
+                        onTap: () async {
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => SpacesPage(
+                                project: project,
+                                onSave: saveProjects,
+                              ),
+                            ),
+                          );
+                          if (mounted) setState(() {});
+                          await saveProjects();
+                        },
+                      ),
+                    );
+                  },
+                ),
     );
   }
 }
@@ -239,13 +394,11 @@ class _ProjectsPageState extends State<ProjectsPage> {
 class SpacesPage extends StatefulWidget {
   final Map<String, dynamic> project;
   final Future<void> Function() onSave;
-  final Map<String, List<String>> categories;
 
   const SpacesPage({
     super.key,
     required this.project,
     required this.onSave,
-    required this.categories,
   });
 
   @override
@@ -254,82 +407,66 @@ class SpacesPage extends StatefulWidget {
 
 class _SpacesPageState extends State<SpacesPage> {
   List<Map<String, dynamic>> get spaces =>
-      List<Map<String, dynamic>>.from(widget.project['spaces']);
+      (widget.project['spaces'] as List)
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList();
 
-  Future<void> addSpaces() async {
-    final available = widget.categories[widget.project['type']] ?? [];
-    final selected = <String>{};
-    final quantities = <String, int>{};
+  List<String> get availableCategories =>
+      categories[widget.project['type']] ?? [];
 
-    await showDialog(
+  Future<void> addSpace() async {
+    String category = availableCategories.first;
+    final nameController = TextEditingController();
+
+    final result = await showDialog<Map<String, String>>(
       context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, update) => AlertDialog(
-          title: const Text('Seleccionar espacios'),
-          content: SizedBox(
-            width: double.maxFinite,
-            height: 400,
-            child: ListView(
-              children: available.map((category) {
-                return CheckboxListTile(
-                  title: Text(category),
-                  value: selected.contains(category),
-                  onChanged: (value) {
-                    update(() {
-                      if (value == true) {
-                        selected.add(category);
-                        quantities[category] = 1;
-                      } else {
-                        selected.remove(category);
-                      }
-                    });
-                  },
-                  secondary: selected.contains(category)
-                      ? SizedBox(
-                          width: 65,
-                          child: DropdownButton<int>(
-                            value: quantities[category] ?? 1,
-                            isExpanded: true,
-                            items: List.generate(20, (i) => i + 1)
-                                .map((n) => DropdownMenuItem(
-                                      value: n,
-                                      child: Text('$n'),
-                                    ))
-                                .toList(),
-                            onChanged: (n) {
-                              if (n != null) {
-                                update(() => quantities[category] = n);
-                              }
-                            },
-                          ),
-                        )
-                      : null,
-                );
-              }).toList(),
-            ),
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Añadir espacio'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<String>(
+                value: category,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Categoría',
+                  border: OutlineInputBorder(),
+                ),
+                items: availableCategories.map((item) {
+                  return DropdownMenuItem(
+                    value: item,
+                    child: Text(item),
+                  );
+                }).toList(),
+                onChanged: (value) {
+                  if (value != null) {
+                    setDialogState(() => category = value);
+                  }
+                },
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: nameController,
+                decoration: const InputDecoration(
+                  labelText: 'Nombre del espacio',
+                  hintText: 'Ej. Baño principal',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => Navigator.pop(dialogContext),
               child: const Text('Cancelar'),
             ),
             FilledButton(
               onPressed: () {
-                setState(() {
-                  for (final category in selected) {
-                    for (int i = 1; i <= (quantities[category] ?? 1); i++) {
-                      spaces.add({
-                        'name': (quantities[category] ?? 1) > 1
-                            ? '$category $i'
-                            : category,
-                        'tasks': [],
-                      });
-                    }
-                  }
-                  widget.project['spaces'] = spaces;
+                Navigator.pop(dialogContext, {
+                  'category': category,
+                  'name': nameController.text.trim(),
                 });
-                widget.onSave();
-                Navigator.pop(context);
               },
               child: const Text('Añadir'),
             ),
@@ -337,60 +474,194 @@ class _SpacesPageState extends State<SpacesPage> {
         ),
       ),
     );
+
+    if (result == null) return;
+
+    final name = result['name']!.isEmpty
+        ? result['category']!
+        : result['name']!;
+
+    setState(() {
+      final updated = spaces;
+      updated.add({
+        'category': result['category'],
+        'name': name,
+        'tasks': <Map<String, dynamic>>[],
+      });
+      widget.project['spaces'] = updated;
+    });
+
+    await widget.onSave();
+  }
+
+  Future<void> renameSpace(int index) async {
+    final controller = TextEditingController(
+      text: spaces[index]['name'],
+    );
+
+    final name = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Editar espacio'),
+        content: TextField(
+          controller: controller,
+          decoration: const InputDecoration(
+            labelText: 'Nombre',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(
+              dialogContext,
+              controller.text.trim(),
+            ),
+            child: const Text('Guardar'),
+          ),
+        ],
+      ),
+    );
+
+    if (name == null || name.isEmpty) return;
+
+    setState(() {
+      final updated = spaces;
+      updated[index]['name'] = name;
+      widget.project['spaces'] = updated;
+    });
+
+    await widget.onSave();
+  }
+
+  Future<void> removeSpace(int index) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Eliminar espacio'),
+        content: const Text('¿Quieres eliminar este espacio y sus partidas?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Eliminar'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true) {
+      setState(() {
+        final updated = spaces;
+        updated.removeAt(index);
+        widget.project['spaces'] = updated;
+      });
+      await widget.onSave();
+    }
+  }
+
+  Future<void> showSummary() async {
+    final currentSpaces = spaces;
+    int totalTasks = 0;
+
+    for (final space in currentSpaces) {
+      totalTasks += (space['tasks'] as List).length;
+    }
+
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Resumen del proyecto'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Proyecto: ${widget.project['name']}'),
+            Text('Tipo: ${widget.project['type']}'),
+            Text('Espacios: ${currentSpaces.length}'),
+            Text('Partidas: $totalTasks'),
+            const Divider(),
+            ...currentSpaces.map((space) {
+              final tasks = space['tasks'] as List;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  '${space['name']}: ${tasks.length} partidas',
+                ),
+              );
+            }),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cerrar'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final currentSpaces = spaces;
+
     return Scaffold(
-      appBar: AppBar(title: Text(widget.project['name'])),
-      body: spaces.isEmpty
-          ? const Center(child: Text('Añade espacios al proyecto'))
+      appBar: AppBar(
+        title: Text(widget.project['name']),
+        actions: [
+          IconButton(
+            onPressed: showSummary,
+            icon: const Icon(Icons.summarize),
+            tooltip: 'Resumen',
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: addSpace,
+        icon: const Icon(Icons.add),
+        label: const Text('Añadir espacio'),
+      ),
+      body: currentSpaces.isEmpty
+          ? const Center(
+              child: Text('Añade el primer espacio de tu proyecto.'),
+            )
           : ListView.builder(
               padding: const EdgeInsets.all(16),
-              itemCount: spaces.length,
+              itemCount: currentSpaces.length,
               itemBuilder: (context, index) {
-                final space = spaces[index];
+                final space = currentSpaces[index];
+                final taskCount = (space['tasks'] as List).length;
 
                 return Card(
+                  margin: const EdgeInsets.only(bottom: 12),
                   child: ListTile(
-                    leading: const Icon(Icons.meeting_room),
-                    title: Text(space['name']),
-                    subtitle: Text(
-                      '${(space['tasks'] as List).length} partidas',
+                    leading: const CircleAvatar(
+                      child: Icon(Icons.room),
                     ),
-                    onTap: () async {
-                      await Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => TasksPage(
-                            space: space,
-                            onSave: () {
-                              widget.project['spaces'] = spaces;
-                              widget.onSave();
-                            },
-                          ),
-                        ),
-                      );
-                      setState(() {});
-                      widget.onSave();
-                    },
+                    title: Text(
+                      space['name'],
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    subtitle: Text(
+                      '${space['category']} · $taskCount partidas',
+                    ),
                     trailing: PopupMenuButton<String>(
                       onSelected: (value) {
-                        setState(() {
-                          if (value == 'delete') spaces.removeAt(index);
-                          if (value == 'duplicate') {
-                            final copy = jsonDecode(jsonEncode(space));
-                            copy['name'] = '${space['name']} (copia)';
-                            spaces.add(Map<String, dynamic>.from(copy));
-                          }
-                          widget.project['spaces'] = spaces;
-                        });
-                        widget.onSave();
+                        if (value == 'edit') renameSpace(index);
+                        if (value == 'delete') removeSpace(index);
                       },
-                      itemBuilder: (_) => const [
+                      itemBuilder: (context) => const [
                         PopupMenuItem(
-                          value: 'duplicate',
-                          child: Text('Duplicar'),
+                          value: 'edit',
+                          child: Text('Editar nombre'),
                         ),
                         PopupMenuItem(
                           value: 'delete',
@@ -398,241 +669,15 @@ class _SpacesPageState extends State<SpacesPage> {
                         ),
                       ],
                     ),
-                  ),
-                );
-              },
-            ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: addSpaces,
-        icon: const Icon(Icons.add),
-        label: const Text('Añadir espacios'),
-      ),
-    );
-  }
-}
-
-class TasksPage extends StatefulWidget {
-  final Map<String, dynamic> space;
-  final VoidCallback onSave;
-
-  const TasksPage({
-    super.key,
-    required this.space,
-    required this.onSave,
-  });
-
-  @override
-  State<TasksPage> createState() => _TasksPageState();
-}
-
-class _TasksPageState extends State<TasksPage> {
-  final List<String> catalog = [
-    'Demolición',
-    'Retirada de escombros',
-    'Albañilería',
-    'Tabiquería',
-    'Pladur',
-    'Aislamiento',
-    'Fontanería',
-    'Electricidad',
-    'Iluminación',
-    'Pintura',
-    'Solado',
-    'Alicatado',
-    'Falso techo',
-    'Carpintería',
-    'Puertas',
-    'Ventanas',
-    'Mobiliario',
-    'Sanitarios',
-    'Grifería',
-    'Limpieza final',
-  ];
-
-  List<Map<String, dynamic>> get tasks =>
-      List<Map<String, dynamic>>.from(widget.space['tasks']);
-
-  void addTask(String name) {
-    setState(() {
-      tasks.add({
-        'name': name,
-        'description': '',
-        'unit': 'ud',
-        'quantity': '1',
-        'length': '',
-        'width': '',
-        'height': '',
-        'observations': '',
-      });
-      widget.space['tasks'] = tasks;
-    });
-    widget.onSave();
-  }
-
-  void editTask(int index) {
-    final task = tasks[index];
-
-    final controllers = {
-      'name': TextEditingController(text: task['name']),
-      'description': TextEditingController(text: task['description']),
-      'quantity': TextEditingController(text: task['quantity']),
-      'length': TextEditingController(text: task['length']),
-      'width': TextEditingController(text: task['width']),
-      'height': TextEditingController(text: task['height']),
-      'observations': TextEditingController(text: task['observations']),
-    };
-
-    String unit = task['unit'] ?? 'ud';
-
-    showDialog(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, update) => AlertDialog(
-          title: const Text('Medición de partida'),
-          content: SizedBox(
-            width: double.maxFinite,
-            child: SingleChildScrollView(
-              child: Column(
-                children: [
-                  ...['name', 'description'].map((key) => TextField(
-                        controller: controllers[key],
-                        decoration: InputDecoration(
-                          labelText: key == 'name'
-                              ? 'Nombre'
-                              : 'Descripción',
+                    onTap: () async {
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => TasksPage(
+                            space: space,
+                            onSave: widget.onSave,
+                          ),
                         ),
-                      )),
-                  DropdownButtonFormField<String>(
-                    value: unit,
-                    decoration: const InputDecoration(labelText: 'Unidad'),
-                    items: ['ud', 'm', 'm²', 'm³', 'kg', 'h', 'lote']
-                        .map((u) => DropdownMenuItem(
-                              value: u,
-                              child: Text(u),
-                            ))
-                        .toList(),
-                    onChanged: (v) {
-                      if (v != null) update(() => unit = v);
-                    },
-                  ),
-                  ...['quantity', 'length', 'width', 'height'].map((key) =>
-                      TextField(
-                        controller: controllers[key],
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        decoration: InputDecoration(
-                          labelText: {
-                            'quantity': 'Cantidad',
-                            'length': 'Longitud (m)',
-                            'width': 'Anchura (m)',
-                            'height': 'Altura (m)',
-                          }[key],
-                        ),
-                      )),
-                  TextField(
-                    controller: controllers['observations'],
-                    maxLines: 3,
-                    decoration: const InputDecoration(
-                      labelText: 'Observaciones',
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: () {
-                for (final key in controllers.keys) {
-                  task[key] = controllers[key]!.text;
-                }
-                task['unit'] = unit;
-
-                if (task['quantity'].toString().isEmpty) {
-                  task['quantity'] = '1';
-                }
-
-                setState(() {
-                  tasks[index] = task;
-                  widget.space['tasks'] = tasks;
-                });
-
-                widget.onSave();
-                Navigator.pop(context);
-              },
-              child: const Text('Guardar'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> chooseTask() async {
-    await showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      builder: (context) => SizedBox(
-        height: 500,
-        child: ListView(
-          children: [
-            const ListTile(
-              title: Text(
-                'Seleccionar partida',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-            ),
-            ...catalog.map((item) => ListTile(
-                  title: Text(item),
-                  trailing: const Icon(Icons.add),
-                  onTap: () {
-                    addTask(item);
-                    Navigator.pop(context);
-                  },
-                )),
-            ListTile(
-              leading: const Icon(Icons.edit),
-              title: const Text('Crear partida personalizada'),
-              onTap: () async {
-                Navigator.pop(context);
-                final controller = TextEditingController();
-
-                final name = await showDialog<String>(
-                  context: this.context,
-                  builder: (context) => AlertDialog(
-                    title: const Text('Nueva partida'),
-                    content: TextField(
-                      controller: controller,
-                      decoration: const InputDecoration(
-                        labelText: 'Nombre de la partida',
-                      ),
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(context),
-                        child: const Text('Cancelar'),
-                      ),
+                      );
+                      if (mounted) setState(() {});
                       
-FilledButton(
-  onPressed: () => Navigator.pop(context, controller.text.trim()),
-  child: const Text('Crear'),
-),
-],
-),
-);
-if (name != null && name.trim().isNotEmpty) {
-  addTask(name.trim());
-}
-},
-),
-],
-),
-),
-);
-  }
-  
