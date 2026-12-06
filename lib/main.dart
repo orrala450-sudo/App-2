@@ -1,718 +1,702 @@
+    import 'package:flutter/material.dart';
+    import 'package:shared_preferences/shared_preferences.dart';
+    import 'dart:convert';
 
-import 'dart:convert';
-import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-
-void main() {
-  WidgetsFlutterBinding.ensureInitialized();
-  runApp(const ObraManagerApp());
-}
-
-class ObraManagerApp extends StatelessWidget {
-  const ObraManagerApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Obra Manager',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF176B87),
-        ),
-        useMaterial3: true,
-        scaffoldBackgroundColor: const Color(0xFFF4F6F8),
-      ),
-      home: const ProjectsPage(),
-    );
-  }
-}
-
-const Map<String, List<String>> categories = {
-  'Reforma': [
-    'Baños', 'Cocinas', 'Dormitorios', 'Salones',
-    'Pasillos y recibidores', 'Terrazas y balcones',
-    'Fachadas', 'Cubiertas y tejados', 'Garajes',
-    'Locales comerciales', 'Oficinas', 'Escaleras',
-    'Zonas comunes', 'Instalaciones generales',
-    'Reforma integral', 'Otros',
-  ],
-  'Construcción': [
-    'Vivienda unifamiliar', 'Edificio residencial',
-    'Local comercial', 'Oficina', 'Nave industrial',
-    'Ampliación de vivienda', 'Garaje', 'Piscina',
-    'Cerramientos y vallados', 'Urbanización',
-    'Cimentación', 'Estructura', 'Otros',
-  ],
-  'Mantenimiento': [
-    'Fontanería', 'Electricidad', 'Climatización',
-    'Calefacción', 'Albañilería', 'Pintura',
-    'Carpintería', 'Cerrajería',
-    'Cubiertas e impermeabilización', 'Fachadas',
-    'Saneamiento y desagües', 'Ascensores',
-    'Jardinería', 'Limpieza', 'PCI',
-    'Mantenimiento preventivo',
-    'Mantenimiento correctivo', 'Otros',
-  ],
-};
-
-const Map<String, List<String>> taskCatalog = {
-  'Baños': [
-    'Demolición de revestimientos',
-    'Retirada de sanitarios',
-    'Retirada de escombros',
-    'Albañilería',
-    'Impermeabilización',
-    'Alicatado de paredes',
-    'Solado de pavimento',
-    'Falso techo',
-    'Instalación de fontanería',
-    'Instalación de desagües',
-    'Instalación de inodoro',
-    'Instalación de lavabo',
-    'Instalación de grifería',
-    'Instalación de ducha',
-    'Instalación de mampara',
-    'Instalación eléctrica',
-    'Puntos de luz',
-    'Enchufes',
-    'Pintura',
-    'Limpieza final',
-  ],
-  'Cocinas': [
-    'Demolición',
-    'Retirada de mobiliario',
-    'Retirada de escombros',
-    'Albañilería',
-    'Alicatado',
-    'Solado',
-    'Falso techo',
-    'Instalación de fontanería',
-    'Tomas de agua',
-    'Desagües',
-    'Instalación de fregadero',
-    'Instalación de grifería',
-    'Instalación eléctrica',
-    'Enchufes',
-    'Puntos de luz',
-    'Mobiliario de cocina',
-    'Encimera',
-    'Electrodomésticos',
-    'Pintura',
-    'Limpieza final',
-  ],
-  'Dormitorios': [
-    'Demolición',
-    'Tabiquería',
-    'Pladur',
-    'Aislamiento',
-    'Falso techo',
-    'Instalación eléctrica',
-    'Enchufes',
-    'Puntos de luz',
-    'Pintura',
-    'Solado',
-    'Rodapié',
-    'Puerta',
-    'Limpieza final',
-  ],
-  'Oficinas': [
-    'Demolición',
-    'Tabiquería',
-    'Pladur',
-    'Aislamiento acústico',
-    'Falso techo',
-    'Instalación eléctrica',
-    'Iluminación',
-    'Enchufes',
-    'Cableado de datos',
-    'Fontanería',
-    'Climatización',
-    'Solado',
-    'Pintura',
-    'Puertas',
-    'Limpieza final',
-  ],
-  'default': [
-    'Demolición',
-    'Retirada de materiales',
-    'Gestión de residuos',
-    'Albañilería',
-    'Tabiquería',
-    'Pladur',
-    'Aislamiento',
-    'Impermeabilización',
-    'Fontanería',
-    'Electricidad',
-    'Climatización',
-    'Pintura',
-    'Solado',
-    'Revestimientos',
-    'Carpintería',
-    'Cerrajería',
-    'Limpieza final',
-  ],
-};
-
-const List<String> units = [
-  'ud', 'm', 'm²', 'm³', 'kg', 't', 'h', 'día', 'l',
-];
-
-class ProjectsPage extends StatefulWidget {
-  const ProjectsPage({super.key});
-
-  @override
-  State<ProjectsPage> createState() => _ProjectsPageState();
-}
-
-class _ProjectsPageState extends State<ProjectsPage> {
-  List<Map<String, dynamic>> projects = [];
-  bool loading = true;
-
-  @override
-  void initState() {
-    super.initState();
-    loadProjects();
-  }
-
-  Future<void> loadProjects() async {
-    final prefs = await SharedPreferences.getInstance();
-    final saved = prefs.getString('obra_manager_projects');
-
-    if (saved != null) {
-      final decoded = jsonDecode(saved) as List;
-      projects = decoded
-          .map((item) => Map<String, dynamic>.from(item))
-          .toList();
+    void main() {
+      runApp(const ObraManagerApp());
     }
 
-    if (mounted) {
-      setState(() => loading = false);
+    class ObraManagerApp extends StatelessWidget {
+      const ObraManagerApp({super.key});
+
+      @override
+      Widget build(BuildContext context) {
+        return MaterialApp(
+          title: 'Obra Manager',
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(
+            useMaterial3: true,
+            colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF176B87)),
+            scaffoldBackgroundColor: const Color(0xFFF5F7F8),
+            appBarTheme: const AppBarTheme(
+              backgroundColor: Color(0xFFF5F7F8),
+              foregroundColor: Color(0xFF17313B),
+              elevation: 0,
+            ),
+          ),
+          home: const ProjectsPage(),
+        );
+      }
     }
-  }
 
-  Future<void> saveProjects() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      'obra_manager_projects',
-      jsonEncode(projects),
-    );
-  }
+    const Map<String, List<String>> categories = {
+      'Reforma': [
+        'Baños', 'Cocinas', 'Dormitorios', 'Salones', 'Pasillos y recibidores',
+        'Terrazas y balcones', 'Fachadas', 'Cubiertas y tejados', 'Garajes',
+        'Locales comerciales', 'Oficinas', 'Escaleras', 'Zonas comunes',
+        'Instalaciones generales', 'Reforma integral', 'Otros'
+      ],
+      'Construcción': [
+        'Vivienda unifamiliar', 'Edificio residencial', 'Local comercial',
+        'Oficina', 'Nave industrial', 'Ampliación de vivienda', 'Garaje',
+        'Piscina', 'Cerramientos y vallados', 'Urbanización', 'Cimentación',
+        'Estructura', 'Otros'
+      ],
+      'Mantenimiento': [
+        'Fontanería', 'Electricidad', 'Climatización', 'Calefacción',
+        'Albañilería', 'Pintura', 'Carpintería', 'Cerrajería',
+        'Cubiertas e impermeabilización', 'Fachadas', 'Saneamiento y desagües',
+        'Ascensores', 'Jardinería', 'Limpieza', 'PCI',
+        'Mantenimiento preventivo', 'Mantenimiento correctivo', 'Otros'
+      ],
+    };
 
-  Future<void> createProject() async {
-    final nameController = TextEditingController();
-    String type = 'Reforma';
+    const List<String> units = [
+      'ud', 'm', 'm²', 'm³', 'kg', 't', 'h', 'día', 'l'
+    ];
 
-    final result = await showDialog<Map<String, String>>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Nuevo proyecto'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameController,
-                decoration: const InputDecoration(
-                  labelText: 'Nombre del proyecto',
-                  border: OutlineInputBorder(),
-                ),
+    const Map<String, List<String>> taskCatalog = {
+      'Baños': [
+        'Demolición de alicatado', 'Demolición de pavimento',
+        'Retirada de sanitarios', 'Ejecución de tabique',
+        'Instalación de fontanería', 'Instalación eléctrica',
+        'Impermeabilización', 'Colocación de alicatado',
+        'Colocación de pavimento', 'Falso techo', 'Instalación de inodoro',
+        'Instalación de lavabo', 'Instalación de plato de ducha',
+        'Instalación de mampara', 'Pintura'
+      ],
+      'Cocinas': [
+        'Demolición de revestimientos', 'Retirada de mobiliario',
+        'Instalación de fontanería', 'Instalación eléctrica',
+        'Colocación de pavimento', 'Colocación de alicatado',
+        'Montaje de muebles', 'Instalación de encimera',
+        'Instalación de fregadero', 'Instalación de grifería', 'Pintura'
+      ],
+      'Dormitorios': [
+        'Demolición de tabiques', 'Ejecución de tabiques',
+        'Trasdosado de Pladur', 'Falso techo de Pladur',
+        'Instalación eléctrica', 'Colocación de pavimento',
+        'Instalación de puertas', 'Pintura'
+      ],
+      'Oficinas': [
+        'Demolición', 'Ejecución de tabiques de Pladur',
+        'Trasdosado de Pladur', 'Aislamiento acústico',
+        'Falso techo de Pladur', 'Instalación eléctrica',
+        'Instalación de iluminación', 'Instalación de datos',
+        'Instalación de climatización', 'Instalación de fontanería',
+        'Colocación de pavimento', 'Instalación de puertas',
+        'Pintura', 'Limpieza final'
+      ],
+    };
+
+    class ProjectsPage extends StatefulWidget {
+      const ProjectsPage({super.key});
+
+      @override
+      State<ProjectsPage> createState() => _ProjectsPageState();
+    }
+
+    class _ProjectsPageState extends State<ProjectsPage> {
+      List<Map<String, dynamic>> projects = [];
+      bool loading = true;
+
+      @override
+      void initState() {
+        super.initState();
+        loadProjects();
+      }
+
+      Future<void> loadProjects() async {
+        final prefs = await SharedPreferences.getInstance();
+        final raw = prefs.getString('obra_manager_projects');
+        if (raw != null) {
+          final decoded = jsonDecode(raw) as List;
+          projects = decoded
+              .map((item) => Map<String, dynamic>.from(item as Map))
+              .toList();
+        }
+        if (mounted) setState(() => loading = false);
+      }
+
+      Future<void> saveProjects() async {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('obra_manager_projects', jsonEncode(projects));
+      }
+
+      Future<void> addProject() async {
+        final controller = TextEditingController();
+        final name = await showDialog<String>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Nuevo proyecto'),
+            content: TextField(
+              controller: controller,
+              autofocus: true,
+              decoration: const InputDecoration(labelText: 'Nombre del proyecto'),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancelar'),
               ),
-              const SizedBox(height: 16),
-              DropdownButtonFormField<String>(
-                value: type,
-                decoration: const InputDecoration(
-                  labelText: 'Tipo de proyecto',
-                  border: OutlineInputBorder(),
-                ),
-                items: categories.keys.map((item) {
-                  return DropdownMenuItem(
-                    value: item,
-                    child: Text(item),
-                  );
-                }).toList(),
-                onChanged: (value) {
-                  if (value != null) {
-                    setDialogState(() => type = value);
-                  }
-                },
+              FilledButton(
+                onPressed: () => Navigator.pop(context, controller.text.trim()),
+                child: const Text('Crear'),
               ),
             ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: () {
-                if (nameController.text.trim().isEmpty) return;
-                Navigator.pop(dialogContext, {
-                  'name': nameController.text.trim(),
-                  'type': type,
-                });
-              },
-              child: const Text('Crear'),
-            ),
-          ],
-        ),
-      ),
-    );
+        );
+        controller.dispose();
+        if (name == null || name.isEmpty) return;
+        setState(() {
+          projects.add({
+            'name': name,
+            'type': 'Reforma',
+            'spaces': <Map<String, dynamic>>[],
+          });
+        });
+        await saveProjects();
+      }
 
-    nameController.dispose();
-
-    if (result == null) return;
-
-    setState(() {
-      projects.add({
-        'name': result['name'],
-        'type': result['type'],
-        'spaces': <Map<String, dynamic>>[],
-      });
-    });
-
-    await saveProjects();
-  }
-
-  Future<void> deleteProject(int index) async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Eliminar proyecto'),
-        content: const Text(
-          '¿Quieres eliminar este proyecto y todo su contenido?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancelar'),
+      Future<void> deleteProject(int index) async {
+        final confirm = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Eliminar proyecto'),
+            content: Text('¿Quieres eliminar "${projects[index]['name']}"?'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Eliminar'),
+              ),
+            ],
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Eliminar'),
+        );
+        if (confirm != true) return;
+        setState(() => projects.removeAt(index));
+        await saveProjects();
+      }
+
+      Future<void> duplicateProject(int index) async {
+        final original = projects[index];
+        final copy = jsonDecode(jsonEncode(original)) as Map<String, dynamic>;
+        copy['name'] = '${original['name']} (copia)';
+        setState(() => projects.add(copy));
+        await saveProjects();
+      }
+
+      Future<void> chooseProjectType(int index) async {
+        final selected = await showModalBottomSheet<String>(
+          context: context,
+          builder: (context) => SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: categories.keys.map((type) => ListTile(
+                title: Text(type),
+                onTap: () => Navigator.pop(context, type),
+              )).toList(),
+            ),
           ),
-        ],
-      ),
-    );
+        );
+        if (selected == null) return;
+        setState(() => projects[index]['type'] = selected);
+        await saveProjects();
+      }
 
-    if (confirm == true) {
-      setState(() => projects.removeAt(index));
-      await saveProjects();
-    }
-  }
-
-  Future<void> duplicateProject(int index) async {
-    final copy = Map<String, dynamic>.from(
-      jsonDecode(jsonEncode(projects[index])),
-    );
-    copy['name'] = '${copy['name']} (copia)';
-
-    setState(() => projects.add(copy));
-    await saveProjects();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'OBRA MANAGER',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: createProject,
-        icon: const Icon(Icons.add),
-        label: const Text('Nuevo proyecto'),
-      ),
-      body: loading
-          ? const Center(child: CircularProgressIndicator())
-          : projects.isEmpty
-              ? const Center(
-                  child: Text(
-                    'Todavía no tienes proyectos.\nPulsa «Nuevo proyecto» para comenzar.',
-                    textAlign: TextAlign.center,
-                  ),
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: projects.length,
-                  itemBuilder: (context, index) {
-                    final project = projects[index];
-                    final spaces = project['spaces'] as List;
-
-                    return Card(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      child: ListTile(
-                        leading: const CircleAvatar(
-                          child: Icon(Icons.construction),
-                        ),
-                        title: Text(
-                          project['name'],
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
+      @override
+      Widget build(BuildContext context) {
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('Obra Manager',
+                style: TextStyle(fontWeight: FontWeight.bold)),
+          ),
+          floatingActionButton: FloatingActionButton.extended(
+            onPressed: addProject,
+            icon: const Icon(Icons.add),
+            label: const Text('Nuevo proyecto'),
+          ),
+          body: loading
+              ? const Center(child: CircularProgressIndicator())
+              : projects.isEmpty
+                  ? const Center(
+                      child: Text('Todavía no tienes proyectos.\\nPulsa “Nuevo proyecto” para comenzar.',
+                          textAlign: TextAlign.center),
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 90),
+                      itemCount: projects.length,
+                      itemBuilder: (context, index) {
+                        final project = projects[index];
+                        final spaces = (project['spaces'] as List?) ?? [];
+                        return Card(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          child: ListTile(
+                            contentPadding: const EdgeInsets.all(14),
+                            leading: CircleAvatar(
+                              backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+                              child: const Icon(Icons.construction),
+                            ),
+                            title: Text(project['name'] ?? 'Proyecto',
+                                style: const TextStyle(fontWeight: FontWeight.bold)),
+                            subtitle: Text('${project['type']} · ${spaces.length} espacios'),
+                            onTap: () async {
+                              await Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => SpacesPage(
+                                    project: project,
+                                    onSave: saveProjects,
+                                  ),
+                                ),
+                              );
+                              if (mounted) setState(() {});
+                            },
+                            trailing: PopupMenuButton<String>(
+                              onSelected: (value) {
+                                if (value == 'type') chooseProjectType(index);
+                                if (value == 'duplicate') duplicateProject(index);
+                                if (value == 'delete') deleteProject(index);
+                              },
+                              itemBuilder: (_) => const [
+                                PopupMenuItem(value: 'type', child: Text('Cambiar tipo')),
+                                PopupMenuItem(value: 'duplicate', child: Text('Duplicar')),
+                                PopupMenuItem(value: 'delete', child: Text('Eliminar')),
+                              ],
+                            ),
                           ),
-                        ),
-                        subtitle: Text(
-                          '${project['type']} · ${spaces.length} espacios',
-                        ),
+                        );
+                      },
+                    ),
+        );
+      }
+    }
+
+    class SpacesPage extends StatefulWidget {
+      final Map<String, dynamic> project;
+      final Future<void> Function() onSave;
+
+      const SpacesPage({super.key, required this.project, required this.onSave});
+
+      @override
+      State<SpacesPage> createState() => _SpacesPageState();
+    }
+
+    class _SpacesPageState extends State<SpacesPage> {
+      List<Map<String, dynamic>> get spaces =>
+          (widget.project['spaces'] as List? ?? [])
+              .map((item) => Map<String, dynamic>.from(item as Map))
+              .toList();
+
+      Future<void> updateSpaces(List<Map<String, dynamic>> updated) async {
+        widget.project['spaces'] = updated;
+        await widget.onSave();
+        if (mounted) setState(() {});
+      }
+
+      Future<void> addSpace() async {
+        final controller = TextEditingController();
+        final name = await showDialog<String>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Nuevo espacio'),
+            content: TextField(
+              controller: controller,
+              autofocus: true,
+              decoration: const InputDecoration(labelText: 'Nombre del espacio'),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancelar')),
+              FilledButton(onPressed: () => Navigator.pop(context, controller.text.trim()),
+                  child: const Text('Crear')),
+            ],
+          ),
+        );
+        controller.dispose();
+        if (name == null || name.isEmpty) return;
+        final updated = spaces;
+        updated.add({'name': name, 'tasks': <Map<String, dynamic>>[]});
+        await updateSpaces(updated);
+      }
+
+      Future<void> renameSpace(int index) async {
+        final controller = TextEditingController(text: spaces[index]['name']);
+        final name = await showDialog<String>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Editar nombre'),
+            content: TextField(controller: controller, autofocus: true),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancelar')),
+              FilledButton(onPressed: () => Navigator.pop(context, controller.text.trim()),
+                  child: const Text('Guardar')),
+            ],
+          ),
+        );
+        controller.dispose();
+        if (name == null || name.isEmpty) return;
+        final updated = spaces;
+        updated[index]['name'] = name;
+        await updateSpaces(updated);
+      }
+
+      Future<void> removeSpace(int index) async {
+        final confirm = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Eliminar espacio'),
+            content: Text('¿Eliminar "${spaces[index]['name']}" y sus partidas?'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Cancelar')),
+              FilledButton(onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Eliminar')),
+            ],
+          ),
+        );
+        if (confirm != true) return;
+        final updated = spaces..removeAt(index);
+        await updateSpaces(updated);
+      }
+
+      @override
+      Widget build(BuildContext context) {
+        final currentSpaces = spaces;
+        return Scaffold(
+          appBar: AppBar(title: Text(widget.project['name'] ?? 'Espacios')),
+          floatingActionButton: FloatingActionButton.extended(
+            onPressed: addSpace,
+            icon: const Icon(Icons.add),
+            label: const Text('Nuevo espacio'),
+          ),
+          body: currentSpaces.isEmpty
+              ? const Center(child: Text('No hay espacios todavía.\\nAñade el primero para comenzar.',
+                  textAlign: TextAlign.center))
+              : ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 90),
+                  itemCount: currentSpaces.length,
+                  itemBuilder: (context, index) {
+                    final space = currentSpaces[index];
+                    final taskCount = (space['tasks'] as List? ?? []).length;
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.all(14),
+                        leading: const CircleAvatar(child: Icon(Icons.meeting_room)),
+                        title: Text(space['name'] ?? 'Espacio',
+                            style: const TextStyle(fontWeight: FontWeight.bold)),
+                        subtitle: Text('$taskCount partidas'),
                         trailing: PopupMenuButton<String>(
                           onSelected: (value) {
-                            if (value == 'delete') {
-                              deleteProject(index);
-                            } else if (value == 'duplicate') {
-                              duplicateProject(index);
-                            }
+                            if (value == 'edit') renameSpace(index);
+                            if (value == 'delete') removeSpace(index);
                           },
                           itemBuilder: (context) => const [
-                            PopupMenuItem(
-                              value: 'duplicate',
-                              child: Text('Duplicar'),
-                            ),
-                            PopupMenuItem(
-                              value: 'delete',
-                              child: Text('Eliminar'),
-                            ),
+                            PopupMenuItem(value: 'edit', child: Text('Editar nombre')),
+                            PopupMenuItem(value: 'delete', child: Text('Eliminar')),
                           ],
                         ),
                         onTap: () async {
                           await Navigator.push(
                             context,
                             MaterialPageRoute(
-                              builder: (context) => SpacesPage(
-                                project: project,
-                                onSave: saveProjects,
+                              builder: (_) => TasksPage(
+                                space: space,
+                                projectType: widget.project['type'] ?? 'Reforma',
+                                onSave: () async {
+                                  final updated = spaces;
+                                  updated[index] = space;
+                                  await updateSpaces(updated);
+                                },
                               ),
                             ),
                           );
-
-                          if (!mounted) return;
-                          setState(() {});
-                          await saveProjects();
+                          if (mounted) setState(() {});
                         },
                       ),
                     );
                   },
                 ),
-    );
-  }
-}
+        );
+      }
+    }
 
-class SpacesPage extends StatefulWidget {
-  final Map<String, dynamic> project;
-  final Future<void> Function() onSave;
+    class TasksPage extends StatefulWidget {
+      final Map<String, dynamic> space;
+      final String projectType;
+      final Future<void> Function() onSave;
 
-  const SpacesPage({
-    super.key,
-    required this.project,
-    required this.onSave,
-  });
+      const TasksPage({
+        super.key,
+        required this.space,
+        required this.projectType,
+        required this.onSave,
+      });
 
-  @override
-  State<SpacesPage> createState() => _SpacesPageState();
-}
+      @override
+      State<TasksPage> createState() => _TasksPageState();
+    }
 
-class _SpacesPageState extends State<SpacesPage> {
-  List<Map<String, dynamic>> get spaces {
-    return (widget.project['spaces'] as List)
-        .map((item) => Map<String, dynamic>.from(item))
-        .toList();
-  }
+    class _TasksPageState extends State<TasksPage> {
+      List<Map<String, dynamic>> get tasks =>
+          (widget.space['tasks'] as List? ?? [])
+              .map((item) => Map<String, dynamic>.from(item as Map))
+              .toList();
 
-  List<String> get availableCategories {
-    return categories[widget.project['type']] ?? [];
-  }
+      Future<void> updateTasks(List<Map<String, dynamic>> updated) async {
+        widget.space['tasks'] = updated;
+        await widget.onSave();
+        if (mounted) setState(() {});
+      }
 
-  Future<void> addSpace() async {
-    if (availableCategories.isEmpty) return;
-
-    String category = availableCategories.first;
-    final nameController = TextEditingController();
-
-    final result = await showDialog<Map<String, String>>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Añadir espacio'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              DropdownButtonFormField<String>(
-                value: category,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'Categoría',
-                  border: OutlineInputBorder(),
-                ),
-                items: availableCategories.map((item) {
-                  return DropdownMenuItem(
-                    value: item,
-                    child: Text(item),
-                  );
-                }).toList(),
-                onChanged: (value) {
-                  if (value != null) {
-                    setDialogState(() => category = value);
-                  }
-                },
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: nameController,
-                decoration: const InputDecoration(
-                  labelText: 'Nombre del espacio',
-                  hintText: 'Ej. Baño principal',
-                  border: OutlineInputBorder(),
-                ),
-              ),
+      Future<void> addCustomTask() async {
+        final controller = TextEditingController();
+        final name = await showDialog<String>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Nueva partida'),
+            content: TextField(
+              controller: controller,
+              autofocus: true,
+              decoration: const InputDecoration(labelText: 'Nombre de la partida'),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancelar')),
+              FilledButton(onPressed: () => Navigator.pop(context, controller.text.trim()),
+                  child: const Text('Añadir')),
             ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: () {
-                Navigator.pop(dialogContext, {
-                  'category': category,
-                  'name': nameController.text.trim(),
-                });
-              },
-              child: const Text('Añadir'),
-            ),
-          ],
-        ),
-      ),
-    );
+        );
+        controller.dispose();
+        if (name == null || name.isEmpty) return;
+        final updated = tasks;
+        updated.add({
+          'name': name, 'description': '', 'unit': 'ud', 'quantity': '1',
+          'length': '', 'width': '', 'height': '', 'observations': ''
+        });
+        await updateTasks(updated);
+      }
 
-    nameController.dispose();
-
-    if (result == null) return;
-
-    final name = result['name']!.isEmpty
-        ? result['category']!
-        : result['name']!;
-
-    setState(() {
-      final updated = spaces;
-      updated.add({
-        'category': result['category'],
-        'name': name,
-        'tasks': <Map<String, dynamic>>[],
-      });
-      widget.project['spaces'] = updated;
-    });
-
-    await widget.onSave();
-  }
-
-  Future<void> renameSpace(int index) async {
-    final controller = TextEditingController(
-      text: spaces[index]['name'],
-    );
-
-    final name = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Editar espacio'),
-        content: TextField(
-          controller: controller,
-          decoration: const InputDecoration(labelText: 'Nombre'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(
-              dialogContext,
-              controller.text.trim(),
-            ),
-            child: const Text('Guardar'),
-          ),
-        ],
-      ),
-    );
-
-    controller.dispose();
-
-    if (name == null || name.isEmpty) return;
-
-    setState(() {
-      final updated = spaces;
-      updated[index]['name'] = name;
-      widget.project['spaces'] = updated;
-    });
-
-    await widget.onSave();
-  }
-
-  Future<void> removeSpace(int index) async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Eliminar espacio'),
-        content: const Text(
-          '¿Quieres eliminar este espacio y sus partidas?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Eliminar'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirm == true) {
-      setState(() {
-        final updated = spaces;
-        updated.removeAt(index);
-        widget.project['spaces'] = updated;
-      });
-
-      await widget.onSave();
-    }
-  }
-
-  Future<void> showSummary() async {
-    final currentSpaces = spaces;
-    int totalTasks = 0;
-
-    for (final space in currentSpaces) {
-      totalTasks += (space['tasks'] as List).length;
-    }
-
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Resumen del proyecto'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Proyecto: ${widget.project['name']}'),
-            Text('Tipo: ${widget.project['type']}'),
-            Text('Espacios: ${currentSpaces.length}'),
-            Text('Partidas: $totalTasks'),
-            const Divider(),
-            ...currentSpaces.map((space) {
-              final tasks = space['tasks'] as List;
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(
-                  '${space['name']}: ${tasks.length} partidas',
-                ),
-              );
-            }),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cerrar'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final currentSpaces = spaces;
-
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.project['name']),
-        actions: [
-          IconButton(
-            onPressed: showSummary,
-            icon: const Icon(Icons.summarize),
-            tooltip: 'Resumen',
-          ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: addSpace,
-        icon: const Icon(Icons.add),
-        label: const Text('Añadir espacio'),
-      ),
-      body: currentSpaces.isEmpty
-          ? const Center(
-              child: Text('Añade el primer espacio de tu proyecto.'),
-            )
-          : ListView.builder(
-              padding: const EdgeInsets.all(16),
-              itemCount: currentSpaces.length,
-              itemBuilder: (context, index) {
-                final space = currentSpaces[index];
-                final taskCount = (space['tasks'] as List).length;
-
-                return Card(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  child: ListTile(
-                    leading: const CircleAvatar(
-                      child: Icon(Icons.room),
-                    ),
-                    title: Text(
-                      space['name'],
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    subtitle: Text(
-                      '${space['category']} · $taskCount partidas',
-                    ),
-                    trailing: PopupMenuButton<String>(
-                      onSelected: (value) {
-                        if (value == 'edit') {
-                          renameSpace(index);
-                        } else if (value == 'delete') {
-                          removeSpace(index);
+      Future<void> addFromCatalog() async {
+        final spaceName = widget.space['name']?.toString() ?? '';
+        final options = taskCatalog[spaceName] ??
+            [
+              'Demolición', 'Preparación de superficie', 'Suministro e instalación',
+              'Mano de obra', 'Reparación', 'Pintura', 'Limpieza final'
+            ];
+        final selected = <String>{};
+        final result = await showDialog<List<String>>(
+          context: context,
+          builder: (context) => StatefulBuilder(
+            builder: (context, setDialogState) => AlertDialog(
+              title: const Text('Catálogo de partidas'),
+              content: SizedBox(
+                width: double.maxFinite,
+                height: 360,
+                child: ListView(
+                  children: options.map((option) => CheckboxListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(option),
+                    value: selected.contains(option),
+                    onChanged: (value) {
+                      setDialogState(() {
+                        if (value == true) {
+                          selected.add(option);
+                        } else {
+                          selected.remove(option);
                         }
-                      },
-                      itemBuilder: (context) => const [
-                        PopupMenuItem(
-                          value: 'edit',
-                          child: Text('Editar nombre'),
-                        ),
-                        PopupMenuItem(
-                          value: 'delete',
-                          child: Text('Eliminar'),
-                        ),
-                      ],
-                    ),
-                                          onTap: () async {
-                        await Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => TasksPage(
-                              space: space,
-                              onSave: widget.onSave,
-                            ),
-                          ),
-                        );
-
-                        if (!mounted) return;
-
-                        setState(() {});
-                        await widget.onSave();
-                      },
-                    ),
-                  );
-                },
+                      });
+                    },
+                  )).toList(),
+                ),
               ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context),
+                    child: const Text('Cancelar')),
+                FilledButton(onPressed: () => Navigator.pop(context, selected.toList()),
+                    child: const Text('Añadir seleccionadas')),
+              ],
             ),
           ),
         );
-      },
-    );
-  }
-}
-             
+        if (result == null || result.isEmpty) return;
+        final updated = tasks;
+        for (final name in result) {
+          if (updated.any((task) => task['name'] == name)) continue;
+          updated.add({
+            'name': name, 'description': '', 'unit': 'ud', 'quantity': '1',
+            'length': '', 'width': '', 'height': '', 'observations': ''
+          });
+        }
+        await updateTasks(updated);
+      }
+
+      Future<void> editTask(int index) async {
+        final task = Map<String, dynamic>.from(tasks[index]);
+        final controllers = <String, TextEditingController>{
+          'name': TextEditingController(text: task['name']?.toString() ?? ''),
+          'description': TextEditingController(text: task['description']?.toString() ?? ''),
+          'quantity': TextEditingController(text: task['quantity']?.toString() ?? '1'),
+          'length': TextEditingController(text: task['length']?.toString() ?? ''),
+          'width': TextEditingController(text: task['width']?.toString() ?? ''),
+          'height': TextEditingController(text: task['height']?.toString() ?? ''),
+          'observations': TextEditingController(text: task['observations']?.toString() ?? ''),
+        };
+        String unit = task['unit']?.toString() ?? 'ud';
+
+        final saved = await showDialog<bool>(
+          context: context,
+          builder: (context) => StatefulBuilder(
+            builder: (context, setDialogState) => AlertDialog(
+              title: const Text('Datos de la partida'),
+              content: SizedBox(
+                width: double.maxFinite,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _field(controllers['name']!, 'Nombre de la partida'),
+                      _field(controllers['description']!, 'Descripción'),
+                      DropdownButtonFormField<String>(
+                        value: units.contains(unit) ? unit : 'ud',
+                        decoration: const InputDecoration(labelText: 'Unidad'),
+                        items: units.map((item) =>
+                            DropdownMenuItem(value: item, child: Text(item))).toList(),
+                        onChanged: (value) {
+                          if (value != null) setDialogState(() => unit = value);
+                        },
+                      ),
+                      _field(controllers['quantity']!, 'Cantidad', number: true),
+                      const SizedBox(height: 8),
+                      const Align(alignment: Alignment.centerLeft,
+                          child: Text('Dimensiones (opcionales)',
+                              style: TextStyle(fontWeight: FontWeight.bold))),
+                      _field(controllers['length']!, 'Longitud', number: true),
+                      _field(controllers['width']!, 'Anchura', number: true),
+                      _field(controllers['height']!, 'Altura', number: true),
+                      _field(controllers['observations']!, 'Observaciones', maxLines: 3),
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context, false),
+                    child: const Text('Cancelar')),
+                FilledButton(onPressed: () => Navigator.pop(context, true),
+                    child: const Text('Guardar')),
+              ],
+            ),
+          ),
+        );
+
+        if (saved == true) {
+          for (final key in controllers.keys) {
+            task[key] = controllers[key]!.text.trim();
+          }
+          task['unit'] = unit;
+          if ((task['quantity'] as String).isEmpty) task['quantity'] = '1';
+          final updated = tasks;
+          updated[index] = task;
+          await updateTasks(updated);
+        }
+        for (final controller in controllers.values) {
+          controller.dispose();
+        }
+      }
+
+      Widget _field(TextEditingController controller, String label,
+          {bool number = false, int maxLines = 1}) {
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: TextField(
+            controller: controller,
+            keyboardType: number
+                ? const TextInputType.numberWithOptions(decimal: true)
+                : TextInputType.text,
+            maxLines: maxLines,
+            decoration: InputDecoration(
+              labelText: label,
+              border: const OutlineInputBorder(),
+              isDense: true,
+            ),
+          ),
+        );
+      }
+
+      Future<void> deleteTask(int index) async {
+        final updated = tasks..removeAt(index);
+        await updateTasks(updated);
+      }
+
+      @override
+      Widget build(BuildContext context) {
+        final currentTasks = tasks;
+        return Scaffold(
+          appBar: AppBar(title: Text(widget.space['name'] ?? 'Partidas')),
+          floatingActionButton: FloatingActionButton.extended(
+            onPressed: addCustomTask,
+            icon: const Icon(Icons.add),
+            label: const Text('Nueva partida'),
+          ),
+          body: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: addFromCatalog,
+                    icon: const Icon(Icons.library_add),
+                    label: const Text('Añadir desde catálogo'),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: currentTasks.isEmpty
+                    ? const Center(child: Text('Este espacio todavía no tiene partidas.'))
+                    : ListView.builder(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 90),
+                        itemCount: currentTasks.length,
+                        itemBuilder: (context, index) {
+                          final task = currentTasks[index];
+                          return Card(
+                            margin: const EdgeInsets.only(bottom: 10),
+                            child: ListTile(
+                              contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 16, vertical: 8),
+                              title: Text(task['name'] ?? 'Partida',
+                                  style: const TextStyle(fontWeight: FontWeight.bold)),
+                              subtitle: Text(
+                                '${task['quantity'] ?? '1'} ${task['unit'] ?? 'ud'}'
+                                '${(task['description'] ?? '').toString().isNotEmpty ? '\\n${task['description']}' : ''}',
+                              ),
+                              isThreeLine: (task['description'] ?? '').toString().isNotEmpty,
+                              onTap: () => editTask(index),
+                              trailing: PopupMenuButton<String>(
+                                onSelected: (value) {
+                                  if (value == 'edit') editTask(index);
+                                  if (value == 'delete') deleteTask(index);
+                                },
+                                itemBuilder: (_) => const [
+                                  PopupMenuItem(value: 'edit', child: Text('Editar')),
+                                  PopupMenuItem(value: 'delete', child: Text('Eliminar')),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        );
+      }
+    }
+
