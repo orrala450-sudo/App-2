@@ -688,5 +688,31 @@ class _SpacesPageState extends State<SpacesPage> {
                         ),
                       ],
                     ),
-                    onTap: () async {
+                                          onTap: () async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => TasksPage(
+                              space: space,
+                              onSave: widget.onSave,
+                            ),
+                          ),
+                        );
+
+                        if (!mounted) return;
+
+                        setState(() {});
+                        await widget.onSave();
+                      },
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
              
