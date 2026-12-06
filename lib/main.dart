@@ -617,5 +617,22 @@ class _TasksPageState extends State<TasksPage> {
                         onPressed: () => Navigator.pop(context),
                         child: const Text('Cancelar'),
                       ),
-                      FilledButton(
-                        onPress
+                      
+FilledButton(
+  onPressed: () => Navigator.pop(context, controller.text.trim()),
+  child: const Text('Crear'),
+),
+],
+),
+);
+if (name != null && name.trim().isNotEmpty) {
+  addTask(name.trim());
+}
+},
+),
+],
+),
+),
+);
+  }
+  
