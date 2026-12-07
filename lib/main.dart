@@ -170,7 +170,7 @@ import 'package:flutter/material.dart';
           'Sustitución de componente', 'Reparación de acabados',
           'Reposición de elementos dañados'
         ],
-          'Fontanería y saneamiento': [
+        'Fontanería y saneamiento': [
           'Reparación de fuga', 'Sustitución de grifería',
           'Desatasco de desagüe', 'Reparación de cisterna',
           'Limpieza de arquetas', 'Revisión de bombas'
@@ -256,7 +256,7 @@ import 'package:flutter/material.dart';
               title: const Text('Nuevo proyecto'),
               content: SingleChildScrollView(
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
+                    mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
@@ -427,7 +427,7 @@ import 'package:flutter/material.dart';
                                 style: const TextStyle(fontWeight: FontWeight.bold)),
                             subtitle: Text('${project['type']} · ${spaces.length} espacios'),
                             onTap: () async {
-                                await Navigator.push(
+                              await Navigator.push(
                                 context,
                                 MaterialPageRoute(
                                   builder: (_) => SpacesPage(
@@ -855,7 +855,7 @@ import 'package:flutter/material.dart';
               controller: controller,
               autofocus: true,
               textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(labelText: 'Nombre de la subpartida'),
+              decoration: const InputDecoration(labelText: 'Nombre de la subpartida'),
             ),
             actions: [
               TextButton(onPressed: () => Navigator.pop(context),
@@ -880,76 +880,105 @@ import 'package:flutter/material.dart';
       Future<void> addFromCatalog() async {
         final catalog = taskCatalogByType[widget.projectType] ??
             taskCatalogByType['Reforma']!;
+        final searchController = TextEditingController();
         final selected = <String, Set<String>>{};
         final result = await showDialog<Map<String, List<String>>>(
           context: context,
           builder: (context) => StatefulBuilder(
-            builder: (context, setDialogState) => AlertDialog(
-              title: const Text('Catálogo de partidas'),
-              content: SizedBox(
-                width: double.maxFinite,
-                height: 430,
-                child: ListView(
-                  children: catalog.entries.map((entry) {
-                    final chosen = selected[entry.key] ?? <String>{};
-                    final allSelected = chosen.length == entry.value.length;
-                    return Card(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      child: ExpansionTile(
-                        initiallyExpanded: false,
-                        title: Text(entry.key,
-                            style: const TextStyle(fontWeight: FontWeight.w600)),
-                        leading: Checkbox(
-                          value: allSelected,
-                          tristate: chosen.isNotEmpty && !allSelected,
-                          onChanged: (value) {
-                            setDialogState(() {
-                              if (value == true) {
-                                selected[entry.key] = entry.value.toSet();
-                              } else {
-                                selected.remove(entry.key);
-                              }
-                            });
-                          },
+            builder: (context, setDialogState) {
+              final query = searchController.text.trim().toLowerCase();
+              final filtered = <MapEntry<String, String>>[];
+              for (final entry in catalog.entries) {
+                for (final subtask in entry.value) {
+                  if (query.isEmpty || subtask.toLowerCase().contains(query)) {
+                    filtered.add(MapEntry(entry.key, subtask));
+                  }
+                }
+              }
+              return AlertDialog(
+                title: const Text('Buscar partidas y subpartidas'),
+                content: SizedBox(
+                    width: double.maxFinite,
+                  height: 470,
+                  child: Column(
+                    children: [
+                      TextField(
+                        controller: searchController,
+                        autofocus: true,
+                        textCapitalization: TextCapitalization.sentences,
+                        decoration: InputDecoration(
+                          hintText: 'Buscar, por ejemplo: pintura',
+                          prefixIcon: const Icon(Icons.search),
+                          suffixIcon: searchController.text.isEmpty
+                              ? null
+                              : IconButton(
+                                  icon: const Icon(Icons.clear),
+                                  onPressed: () {
+                                    searchController.clear();
+                                    setDialogState(() {});
+                                  },
+                                ),
+                          border: const OutlineInputBorder(),
                         ),
-                        children: entry.value.map((subtask) => CheckboxListTile(
-                          dense: true,
-                          contentPadding: const EdgeInsets.only(left: 16, right: 12),
-                          title: Text(subtask),
-                          value: chosen.contains(subtask),
-                          onChanged: (value) {
-                            setDialogState(() {
-                              final set = selected.putIfAbsent(entry.key, () => <String>{});
-                              if (value == true) {
-                                set.add(subtask);
-                              } else {
-                                set.remove(subtask);
-                                if (set.isEmpty) selected.remove(entry.key);
-                              }
-                            });
-                          },
-                        )).toList(),
+                        onChanged: (_) => setDialogState(() {}),
                       ),
-                    );
-                  }).toList(),
+                      const SizedBox(height: 8),
+                      Expanded(
+                        child: filtered.isEmpty
+                            ? const Center(child: Text('No se encontraron subpartidas.'))
+                            : ListView.builder(
+                                itemCount: filtered.length,
+                                itemBuilder: (context, index) {
+                                  final item = filtered[index];
+                                  final isSelected = selected[item.key]?.contains(item.value) ?? false;
+                                  return CheckboxListTile(
+                                    dense: true,
+                                    contentPadding: EdgeInsets.zero,
+                                    title: Text(item.value),
+                                    subtitle: Text(item.key,
+                                        style: Theme.of(context).textTheme.bodySmall),
+                                    value: isSelected,
+                                    onChanged: (value) {
+                                      setDialogState(() {
+                                        final group = selected.putIfAbsent(
+                                            item.key, () => <String>{});
+                                        if (value == true) {
+                                          group.add(item.value);
+                                        } else {
+                                          group.remove(item.value);
+                                          if (group.isEmpty) selected.remove(item.key);
+                                        }
+                                      });
+                                    },
+                                  );
+                                },
+                              ),
+                      ),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text('${selected.values.fold<int>(0, (sum, set) => sum + set.length)} seleccionadas'),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              actions: [
-                TextButton(onPressed: () => Navigator.pop(context),
-                    child: const Text('Cancelar')),
-                FilledButton(
-                  onPressed: selected.isEmpty
-                      ? null
-                      : () => Navigator.pop(context, {
-                          for (final entry in selected.entries)
-                            entry.key: entry.value.toList()
-                        }),
-                  child: const Text('Añadir seleccionadas'),
-                ),
-              ],
-            ),
+                actions: [
+                  TextButton(onPressed: () => Navigator.pop(context),
+                      child: const Text('Cancelar')),
+                  FilledButton(
+                    onPressed: selected.isEmpty
+                        ? null
+                        : () => Navigator.pop(context, {
+                            for (final entry in selected.entries)
+                              entry.key: entry.value.toList()
+                          }),
+                    child: const Text('Añadir seleccionadas'),
+                  ),
+                ],
+              );
+            },
           ),
         );
+        searchController.dispose();
         if (result == null || result.isEmpty) return;
         final updated = tasks;
         for (final entry in result.entries) {
@@ -977,6 +1006,69 @@ import 'package:flutter/material.dart';
           }
         }
         await updateTasks(updated);
+      }
+
+      Future<void> editSpaceMeasurements() async {
+        final measurements = Map<String, dynamic>.from(
+            widget.space['measurements'] as Map? ?? {});
+        final controllers = <String, TextEditingController>{
+          'length': TextEditingController(text: measurements['length']?.toString() ?? ''),
+          'width': TextEditingController(text: measurements['width']?.toString() ?? ''),
+          'height': TextEditingController(text: measurements['height']?.toString() ?? ''),
+        };
+        final saved = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text('Medidas de ${widget.space['name'] ?? 'este espacio'}'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Introduce las dimensiones generales del espacio en metros.'),
+                  const SizedBox(height: 12),
+                  _field(controllers['length']!, 'Largo (m)', number: true),
+                  _field(controllers['width']!, 'Ancho (m)', number: true),
+                  _field(controllers['height']!, 'Altura (m)', number: true),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Cancelar')),
+              FilledButton(onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Guardar medidas')),
+            ],
+          ),
+        );
+        if (saved == true) {
+          widget.space['measurements'] = {
+            for (final entry in controllers.entries) entry.key: entry.value.text.trim(),
+          };
+          await widget.onSave();
+          if (mounted) setState(() {});
+        }
+        for (final controller in controllers.values) {
+          controller.dispose();
+        }
+      }
+
+      String _measurementSummary() {
+        final m = widget.space['measurements'] as Map?;
+        if (m == null) return 'Sin medidas registradas';
+        final l = double.tryParse((m['length'] ?? '').toString().replaceAll(',', '.'));
+        final w = double.tryParse((m['width'] ?? '').toString().replaceAll(',', '.'));
+        final h = double.tryParse((m['height'] ?? '').toString().replaceAll(',', '.'));
+        final parts = <String>[];
+        if (l != null && l > 0) parts.add('Largo: ${m['length']} m');
+        if (w != null && w > 0) parts.add('Ancho: ${m['width']} m');
+        if (h != null && h > 0) parts.add('Altura: ${m['height']} m');
+        if (l != null && l > 0 && w != null && w > 0) {
+          parts.add('Superficie: ${(l * w).toStringAsFixed(2)} m²');
+          if (h != null && h > 0) {
+            parts.add('Volumen: ${(l * w * h).toStringAsFixed(2)} m³');
+          }
+        }
+        return parts.isEmpty ? 'Sin medidas registradas' : parts.join(' · ');
       }
 
       Future<void> editSubtask(int groupIndex, int subtaskIndex) async {
@@ -1149,14 +1241,14 @@ import 'package:flutter/material.dart';
         return Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: TextField(
-            controller: controller,
+              controller: controller,
             keyboardType: number
                 ? const TextInputType.numberWithOptions(decimal: true)
                 : TextInputType.text,
             maxLines: maxLines,
             decoration: InputDecoration(
               labelText: label,
-                border: const OutlineInputBorder(),
+              border: const OutlineInputBorder(),
               isDense: true,
             ),
           ),
@@ -1182,13 +1274,34 @@ import 'package:flutter/material.dart';
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: addFromCatalog,
-                    icon: const Icon(Icons.library_add),
-                    label: const Text('Añadir desde catálogo'),
-                  ),
+                child: Column(
+                  children: [
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: addFromCatalog,
+                        icon: const Icon(Icons.search),
+                        label: const Text('Buscar y añadir partidas'),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: editSpaceMeasurements,
+                        icon: const Icon(Icons.straighten),
+                        label: const Text('Añadir / editar medidas del espacio'),
+                      ),
+                    ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 4, left: 4),
+                        child: Text(_measurementSummary(),
+                            style: Theme.of(context).textTheme.bodySmall),
+                      ),
+                    ),
+                  ],
                 ),
               ),
               Expanded(
