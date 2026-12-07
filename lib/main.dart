@@ -213,7 +213,7 @@ import 'package:flutter/material.dart';
           projects.add({
             'name': result['name']!,
             'type': result['type']!,
-              'spaces': <Map<String, dynamic>>[],
+            'spaces': <Map<String, dynamic>>[],
           });
         });
         await saveProjects();
@@ -256,7 +256,7 @@ import 'package:flutter/material.dart';
           builder: (context) => SafeArea(
             child: Column(
               mainAxisSize: MainAxisSize.min,
-              children: categories.keys.map((type) => ListTile(
+children: categories.keys.map((type) => ListTile(
                 title: Text(type),
                 onTap: () => Navigator.pop(context, type),
               )).toList(),
@@ -359,28 +359,201 @@ import 'package:flutter/material.dart';
       }
 
       Future<void> addSpace() async {
-        final controller = TextEditingController();
-        final name = await showDialog<String>(
+        final projectType = widget.project['type']?.toString() ?? 'Reforma';
+
+        const spaceOptions = <String, List<String>>{
+          'Reforma': [
+            'Baño',
+            'Cocina',
+            'Dormitorio',
+            'Salón',
+            'Recibidor',
+            'Pasillo',
+            'Oficina',
+            'Local comercial',
+            'Fachada',
+            'Terraza o balcón',
+            'Patio',
+            'Cubierta o tejado',
+            'Garaje',
+            'Zona común',
+            'Instalaciones generales',
+            'Reforma integral',
+            'Otro',
+          ],
+          'Construcción': [
+            'Vivienda unifamiliar',
+            'Edificio residencial',
+            'Edificio comercial',
+            'Oficina',
+            'Nave industrial',
+            'Nave logística',
+            'Taller',
+            'Almacén',
+            'Local comercial',
+            'Garaje',
+            'Piscina',
+            'Ampliación de vivienda',
+            'Urbanización',
+            'Cimentación',
+            'Estructura',
+            'Cerramiento o vallado',
+            'Otro',
+          ],
+          'Mantenimiento': [
+            'Nave industrial',
+            'Vivienda',
+            'Edificio residencial',
+            'Local comercial',
+            'Oficina',
+            'Centro comercial',
+            'Edificio público',
+            'Zonas comunes',
+            'Maquinaria e instalaciones',
+            'Instalaciones generales',
+            'Otro',
+          ],
+        };
+
+        final options = spaceOptions[projectType] ?? spaceOptions['Reforma']!;
+        final selected = <String>{};
+        final quantityControllers = {
+          for (final option in options)
+            option: TextEditingController(text: '1'),
+        };
+        final otherNameController = TextEditingController();
+
+        final result = await showDialog<Map<String, dynamic>>(
           context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('Nuevo espacio'),
-            content: TextField(
-              controller: controller,
-              autofocus: true,
-              decoration: const InputDecoration(labelText: 'Nombre del espacio'),
+          builder: (context) => StatefulBuilder(
+            builder: (context, setDialogState) => AlertDialog(
+              title: const Text('Añadir espacios'),
+              content: SizedBox(
+                width: double.maxFinite,
+                height: 430,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '¿Qué vas a hacer en ${projectType.toLowerCase()}?',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text('Selecciona los tipos y la cantidad de cada uno.'),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: ListView(
+                        children: options.map((option) {
+                          final isSelected = selected.contains(option);
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Row(
+                              children: [
+                                Checkbox(
+                                  value: isSelected,
+                                  onChanged: (value) {
+                                    setDialogState(() {
+                                      if (value == true) {
+                                        selected.add(option);
+                                      } else {
+                                        selected.remove(option);
+                                      }
+                                    });
+                                  },
+                                ),
+                                Expanded(child: Text(option)),
+                                if (isSelected)
+                                  SizedBox(
+                                    width: 62,
+                                    child: TextField(
+                                      controller: quantityControllers[option],
+                                      keyboardType: TextInputType.number,
+                                      textAlign: TextAlign.center,
+                                      decoration: const InputDecoration(
+                                        labelText: 'Cantidad',
+                                        isDense: true,
+                                        border: OutlineInputBorder(),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                    if (selected.contains('Otro')) ...[
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: otherNameController,
+                        decoration: const InputDecoration(
+                          labelText: '¿Qué otro espacio?',
+                          hintText: 'Escribe el nombre',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancelar'),
+                ),
+                FilledButton(
+                  onPressed: selected.isEmpty
+                      ? null
+                      : () {
+                          final quantities = <String, int>{};
+                          for (final option in selected) {
+                            final parsed = int.tryParse(
+                              quantityControllers[option]!.text.trim(),
+                            );
+                            if (parsed == null || parsed < 1 || parsed > 99) {
+                              return;
+                            }
+                              quantities[option] = parsed;
+                          }
+
+                          final otherName = otherNameController.text.trim();
+                          if (selected.contains('Otro') && otherName.isEmpty) {
+                            return;
+                          }
+
+                          Navigator.pop(context, {
+                            'quantities': quantities,
+                            'otherName': otherName,
+                          });
+                        },
+                  child: const Text('Crear espacios'),
+                ),
+              ],
             ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancelar')),
-              FilledButton(onPressed: () => Navigator.pop(context, controller.text.trim()),
-                  child: const Text('Crear')),
-            ],
           ),
         );
-        controller.dispose();
-        if (name == null || name.isEmpty) return;
+
+        for (final controller in quantityControllers.values) {
+          controller.dispose();
+        }
+        otherNameController.dispose();
+
+        if (result == null) return;
+
+        final quantities = Map<String, int>.from(result['quantities'] as Map);
+        final otherName = result['otherName'] as String;
         final updated = spaces;
-        updated.add({'name': name, 'tasks': <Map<String, dynamic>>[]});
+
+        for (final entry in quantities.entries) {
+          final baseName = entry.key == 'Otro' ? otherName : entry.key;
+          for (var i = 1; i <= entry.value; i++) {
+            updated.add({
+              'name': '${baseName} $i',
+              'tasks': <Map<String, dynamic>>[],
+            });
+          }
+        }
+
         await updateSpaces(updated);
       }
 
@@ -427,7 +600,7 @@ import 'package:flutter/material.dart';
 
       @override
       Widget build(BuildContext context) {
-          final currentSpaces = spaces;
+        final currentSpaces = spaces;
         return Scaffold(
           appBar: AppBar(title: Text(widget.project['name'] ?? 'Espacios')),
           floatingActionButton: FloatingActionButton.extended(
@@ -554,7 +727,7 @@ import 'package:flutter/material.dart';
         final selected = <String>{};
         final result = await showDialog<List<String>>(
           context: context,
-          builder: (context) => StatefulBuilder(
+            builder: (context) => StatefulBuilder(
             builder: (context, setDialogState) => AlertDialog(
               title: const Text('Catálogo de partidas'),
               content: SizedBox(
@@ -641,7 +814,7 @@ import 'package:flutter/material.dart';
                               style: TextStyle(fontWeight: FontWeight.bold))),
                       _field(controllers['length']!, 'Longitud', number: true),
                       _field(controllers['width']!, 'Anchura', number: true),
-_field(controllers['height']!, 'Altura', number: true),
+                      _field(controllers['height']!, 'Altura', number: true),
                       _field(controllers['observations']!, 'Observaciones', maxLines: 3),
                     ],
                   ),
@@ -761,5 +934,3 @@ _field(controllers['height']!, 'Altura', number: true),
       }
     }
 
-
-                        
