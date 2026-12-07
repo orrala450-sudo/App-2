@@ -1,10 +1,33 @@
 import 'package:flutter/material.dart';
     import 'package:shared_preferences/shared_preferences.dart';
     import 'dart:convert';
+import 'package:http/http.dart' as http;
 import 'dart:typed_data';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
+
+
+const String priceApiUrl = 'https://script.google.com/macros/s/AKfycby1Fsy85Sx9AE6Zn2H_Y4l42tcPs8UiX6pZfNH0s7NaiY_tgQ15esAo0GjofsJKt4h9/exec';
+
+String _normalizePriceKey(String value) {
+  return value.toLowerCase().trim()
+      .replaceAll('á', 'a').replaceAll('é', 'e')
+      .replaceAll('í', 'i').replaceAll('ó', 'o')
+      .replaceAll('ú', 'u').replaceAll('ü', 'u')
+      .replaceAll('ñ', 'n')
+      .replaceAll(RegExp(r'\\s+'), ' ');
+}
+
+double _priceNumber(dynamic value) {
+  final text = (value ?? '').toString().trim()
+      .replaceAll('€', '').replaceAll(' ', '');
+  if (text.isEmpty) return 0;
+  final normalized = text.contains(',') && text.contains('.')
+      ? text.replaceAll('.', '').replaceAll(',', '.')
+      : text.replaceAll(',', '.');
+  return double.tryParse(normalized) ?? 0;
+}
 
     void main() {
       runApp(const ObraManagerApp());
@@ -213,6 +236,9 @@ import 'package:printing/printing.dart';
         ]
       }
     };
+
+
+
 Future<Uint8List> _buildBudgetPdf(
     Map<String, dynamic> project, PdfPageFormat format) async {
   final pdf = pw.Document();
@@ -227,7 +253,7 @@ Future<Uint8List> _buildBudgetPdf(
     return measurements.fold<double>(0, (sum, item) {
       final l = number(item['length']);
       final w = number(item['width']);
-      final h = number(item['height']);
+        final h = number(item['height']);
       final q = number(item['quantity']);
       if (unit == 'm²') return sum + (l > 0 && w > 0 ? l * w : q);
       if (unit == 'm³') return sum + (l > 0 && w > 0 && h > 0 ? l * w * h : q);
@@ -439,7 +465,7 @@ Future<Uint8List> _buildBudgetPdf(
                             setDialogState(() => selectedType = 'Reforma');
                           },
                         ),
-                        ChoiceChip(
+                          ChoiceChip(
                           avatar: const Icon(Icons.apartment, size: 18),
                           label: const Text('Construcción'),
                           selected: selectedType == 'Construcción',
@@ -507,7 +533,7 @@ Future<Uint8List> _buildBudgetPdf(
       Future<void> deleteProject(int index) async {
         final confirm = await showDialog<bool>(
           context: context,
-            builder: (context) => AlertDialog(
+          builder: (context) => AlertDialog(
             title: const Text('Eliminar proyecto'),
             content: Text('¿Quieres eliminar "${projects[index]['name']}"?'),
             actions: [
@@ -650,6 +676,146 @@ Future<Uint8List> _buildBudgetPdf(
             'clientTaxId': '', 'clientAddress': '', 'iva': '21', 'profit': '15'
           });
 
+
+      bool syncingPrices = false;
+        Future<void> syncPricesFromSheet() async {
+        if (syncingPrices) return;
+        setState(() => syncingPrices = true);
+        try {
+          final response = await http.get(Uri.parse(priceApiUrl))
+              .timeout(const Duration(seconds: 30));
+          if (response.statusCode != 200) {
+            throw Exception('Respuesta HTTP ${response.statusCode}');
+          }
+          final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+          if (decoded['correcto'] != true) {
+            throw Exception(decoded['error']?.toString() ?? 'No se pudo leer Google Sheets');
+          }
+
+          final priceMap = <String, Map<String, dynamic>>{};
+          final sheets = (decoded['hojas'] as List? ?? []);
+          for (final rawSheet in sheets) {
+            final sheet = Map<String, dynamic>.from(rawSheet as Map);
+            final rows = (sheet['datos'] as List? ?? []);
+            if (rows.length < 2) continue;
+            final headers = (rows.first as List).map((v) => v.toString().trim()).toList();
+            int col(String name) => headers.indexWhere(
+                (h) => _normalizePriceKey(h) == _normalizePriceKey(name));
+            final typeCol = col('Tipo de proyecto');
+            final nameCol = col('Subpartida / concepto');
+            final unitCol = col('Unidad');
+            final priceCol = col('Precio referencia (€/ud)');
+            final statusCol = col('Estado del precio');
+            final dateCol = col('Fecha de consulta');
+            final zoneCol = col('Zona de referencia');
+            final sourceCol = headers.indexWhere((h) =>
+                _normalizePriceKey(h).contains('fuente') ||
+                _normalizePriceKey(h).contains('url'));
+            if (typeCol < 0 || nameCol < 0 || priceCol < 0) continue;
+
+            for (final rawRow in rows.skip(1)) {
+              final row = rawRow as List;
+              if (row.length <= [typeCol, nameCol, priceCol].reduce((a,b) => a > b ? a : b)) continue;
+              final type = row[typeCol].toString().trim();
+              final name = row[nameCol].toString().trim();
+              final price = _priceNumber(row[priceCol]);
+              if (type.isEmpty || name.isEmpty || price <= 0) continue;
+              final key = '${_normalizePriceKey(type)}|${_normalizePriceKey(name)}';
+              priceMap[key] = {
+                'price': price,
+                'unit': unitCol >= 0 && row.length > unitCol ? row[unitCol].toString() : '',
+                'status': statusCol >= 0 && row.length > statusCol ? row[statusCol].toString() : '',
+                'date': dateCol >= 0 && row.length > dateCol ? row[dateCol].toString() : '',
+                'zone': zoneCol >= 0 && row.length > zoneCol ? row[zoneCol].toString() : '',
+                'source': sourceCol >= 0 && row.length > sourceCol ? row[sourceCol].toString() : '',
+              };
+            }
+          }
+          if (priceMap.isEmpty) {
+            throw Exception('No encontré precios válidos. Revisa los encabezados de las pestañas.');
+          }
+
+          var updatedCount = 0;
+          var preservedCount = 0;
+          final projectType = widget.project['type']?.toString() ?? '';
+          final currentSpaces = (widget.project['spaces'] as List? ?? []);
+          for (var spaceIndex = 0; spaceIndex < currentSpaces.length; spaceIndex++) {
+            final space = Map<String, dynamic>.from(currentSpaces[spaceIndex] as Map);
+            final rawTasks = (space['tasks'] as List? ?? []);
+            final updatedTasks = <Map<String, dynamic>>[];
+            for (final rawTask in rawTasks) {
+              final task = Map<String, dynamic>.from(rawTask as Map);
+              if (task['isGroup'] == true) {
+                final children = (task['subtasks'] as List? ?? []);
+                final updatedChildren = <Map<String, dynamic>>[];
+                for (final rawChild in children) {
+                  final child = Map<String, dynamic>.from(rawChild as Map);
+                  final key = '${_normalizePriceKey(projectType)}|${_normalizePriceKey(child['name']?.toString() ?? '')}';
+                  final found = priceMap[key];
+                  if (found != null) {
+                    final currentPrice = _priceNumber(child['unitPrice']);
+                    final isSheetPrice = child['priceSource'] == 'Google Sheets';
+                    if (currentPrice <= 0 || isSheetPrice) {
+                      child['unitPrice'] = (found['price'] as double).toStringAsFixed(2);
+                      child['priceSource'] = 'Google Sheets';
+                      child['priceStatus'] = found['status'];
+                      child['priceDate'] = found['date'];
+                      child['priceZone'] = found['zone'];
+                      child['priceSourceUrl'] = found['source'];
+                      updatedCount++;
+                    } else {
+                      preservedCount++;
+                    }
+                  }
+                  updatedChildren.add(child);
+                }
+                task['subtasks'] = updatedChildren;
+              } else {
+                final key = '${_normalizePriceKey(projectType)}|${_normalizePriceKey(task['name']?.toString() ?? '')}';
+                final found = priceMap[key];
+                if (found != null) {
+                  final currentPrice = _priceNumber(task['unitPrice']);
+                  final isSheetPrice = task['priceSource'] == 'Google Sheets';
+                  if (currentPrice <= 0 || isSheetPrice) {
+                    task['unitPrice'] = (found['price'] as double).toStringAsFixed(2);
+                    task['priceSource'] = 'Google Sheets';
+                    task['priceStatus'] = found['status'];
+                    task['priceDate'] = found['date'];
+                    task['priceZone'] = found['zone'];
+                    task['priceSourceUrl'] = found['source'];
+                    updatedCount++;
+                  } else {
+                    preservedCount++;
+                  }
+                }
+              }
+              updatedTasks.add(task);
+            }
+            space['tasks'] = updatedTasks;
+            currentSpaces[spaceIndex] = space;
+          }
+          widget.project['spaces'] = currentSpaces;
+
+          widget.project['lastPriceSync'] = DateTime.now().toIso8601String();
+          await widget.onSave();
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('Sincronización lista: $updatedCount precios actualizados'
+                '${preservedCount > 0 ? ' · $preservedCount precios manuales respetados' : ''}.'),
+            duration: const Duration(seconds: 5),
+          ));
+        } catch (error) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              content: Text('No se pudieron actualizar los precios: $error'),
+              duration: const Duration(seconds: 6),
+            ));
+          }
+        } finally {
+          if (mounted) setState(() => syncingPrices = false);
+        }
+      }
+
       Future<void> editBudgetConfig() async {
         final config = _budgetConfig;
         final fields = <String, TextEditingController>{
@@ -721,10 +887,10 @@ Future<Uint8List> _buildBudgetPdf(
         padding: const EdgeInsets.only(bottom: 8),
         child: TextField(
           controller: controller,
-            keyboardType: number
+          keyboardType: number
               ? const TextInputType.numberWithOptions(decimal: true)
               : TextInputType.text,
-          decoration: InputDecoration(labelText: label, border: const OutlineInputBorder(), isDense: true),
+            decoration: InputDecoration(labelText: label, border: const OutlineInputBorder(), isDense: true),
         ),
       );
 
@@ -978,10 +1144,18 @@ Future<Uint8List> _buildBudgetPdf(
       @override
       Widget build(BuildContext context) {
         final currentSpaces = spaces;
-          return Scaffold(
+        return Scaffold(
           appBar: AppBar(
             title: Text(widget.project['name'] ?? 'Espacios'),
             actions: [
+              IconButton(
+                tooltip: 'Sincronizar precios de Google Sheets',
+                onPressed: syncingPrices ? null : syncPricesFromSheet,
+                icon: syncingPrices
+                    ? const SizedBox(width: 22, height: 22,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.sync),
+              ),
               IconButton(
                 tooltip: 'Configurar presupuesto',
                 onPressed: editBudgetConfig,
@@ -1058,7 +1232,7 @@ Future<Uint8List> _buildBudgetPdf(
 
       const TasksPage({
         super.key,
-        required this.space,
+          required this.space,
         required this.projectType,
         required this.onSave,
       });
@@ -1272,7 +1446,7 @@ Future<Uint8List> _buildBudgetPdf(
       }
 
       Future<void> addSubtask(int groupIndex) async {
-        final controller = TextEditingController();
+          final controller = TextEditingController();
         final name = await showDialog<String>(
           context: context,
           builder: (context) => AlertDialog(
@@ -1363,7 +1537,7 @@ Future<Uint8List> _buildBudgetPdf(
                                     title: Text(item.value),
                                     subtitle: Text(item.key,
                                         style: Theme.of(context).textTheme.bodySmall),
-                                      value: isSelected,
+                                    value: isSelected,
                                     onChanged: (value) {
                                       setDialogState(() {
                                         final group = selected.putIfAbsent(
@@ -1529,7 +1703,7 @@ Future<Uint8List> _buildBudgetPdf(
                       _field(controllers['description']!, 'Descripción'),
                       DropdownButtonFormField<String>(
                         value: units.contains(unit) ? unit : 'ud',
-                        decoration: const InputDecoration(labelText: 'Unidad'),
+                          decoration: const InputDecoration(labelText: 'Unidad'),
                         items: units.map((item) =>
                             DropdownMenuItem(value: item, child: Text(item))).toList(),
                         onChanged: (value) {
@@ -1619,7 +1793,7 @@ Future<Uint8List> _buildBudgetPdf(
         };
         String unit = task['unit']?.toString() ?? 'ud';
 
-          final saved = await showDialog<bool>(
+        final saved = await showDialog<bool>(
           context: context,
           builder: (context) => StatefulBuilder(
             builder: (context, setDialogState) => AlertDialog(
@@ -1862,4 +2036,3 @@ Future<Uint8List> _buildBudgetPdf(
         );
       }
     }
-
