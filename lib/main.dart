@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
     import 'package:shared_preferences/shared_preferences.dart';
     import 'dart:convert';
+import 'dart:typed_data';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:pdf/pdf.dart';
+import 'package:printing/printing.dart';
 
     void main() {
       runApp(const ObraManagerApp());
@@ -209,7 +213,166 @@ import 'package:flutter/material.dart';
         ]
       }
     };
+Future<Uint8List> _buildBudgetPdf(
+    Map<String, dynamic> project, PdfPageFormat format) async {
+  final pdf = pw.Document();
+  final config = Map<String, dynamic>.from(project['budgetConfig'] as Map? ?? {});
+  double number(dynamic value) =>
+      double.tryParse((value ?? '').toString().replaceAll(',', '.')) ?? 0;
+  double quantity(Map<String, dynamic> task) {
+    final measurements = (task['measurements'] as List? ?? [])
+        .map((item) => Map<String, dynamic>.from(item as Map)).toList();
+    if (measurements.isEmpty) return number(task['quantity']).clamp(0, double.infinity).toDouble();
+    final unit = task['unit']?.toString() ?? 'ud';
+    return measurements.fold<double>(0, (sum, item) {
+      final l = number(item['length']);
+      final w = number(item['width']);
+      final h = number(item['height']);
+      final q = number(item['quantity']);
+      if (unit == 'm²') return sum + (l > 0 && w > 0 ? l * w : q);
+      if (unit == 'm³') return sum + (l > 0 && w > 0 && h > 0 ? l * w * h : q);
+      if (unit == 'm') return sum + (l > 0 ? l : q);
+      return sum + (q > 0 ? q : 1);
+    });
+  }
 
+  final tableRows = <List<String>>[];
+  double directSubtotal = 0;
+  final spaces = (project['spaces'] as List? ?? []);
+  for (final rawSpace in spaces) {
+    final space = Map<String, dynamic>.from(rawSpace as Map);
+    tableRows.add(['${space['name'] ?? 'Espacio'}', '', '', '', '']);
+    final tasks = (space['tasks'] as List? ?? []);
+    for (final rawTask in tasks) {
+      final task = Map<String, dynamic>.from(rawTask as Map);
+      if (task['isGroup'] == true) {
+        final children = (task['subtasks'] as List? ?? []);
+        for (final rawChild in children) {
+          final child = Map<String, dynamic>.from(rawChild as Map);
+          final unit = child['unit']?.toString() ?? 'ud';
+          final qty = quantity(child);
+          final price = number(child['unitPrice']);
+          final amount = qty * price;
+          directSubtotal += amount;
+          var description = (child['description'] ?? '').toString();
+          final measurements = (child['measurements'] as List? ?? []);
+          if (measurements.isNotEmpty) {
+            final labels = measurements.map((m) {
+              final item = Map<String, dynamic>.from(m as Map);
+              final label = (item['name'] ?? '').toString();
+              final l = (item['length'] ?? '').toString();
+              final w = (item['width'] ?? '').toString();
+              final h = (item['height'] ?? '').toString();
+              return [label, l.isNotEmpty ? 'L:$l' : '', w.isNotEmpty ? 'A:$w' : '',
+                h.isNotEmpty ? 'H:$h' : ''].where((v) => v.isNotEmpty).join(' ');
+            }).join('; ');
+            description = [description, labels].where((v) => v.isNotEmpty).join(' · ');
+          }
+          tableRows.add([
+            '${task['name'] ?? 'Partida'} / ${child['name'] ?? 'Subpartida'}${description.isEmpty ? '' : '\n$description'}',
+            unit, qty.toStringAsFixed(2), price.toStringAsFixed(2),
+            amount.toStringAsFixed(2)
+          ]);
+        }
+      } else {
+        final unit = task['unit']?.toString() ?? 'ud';
+        final qty = quantity(task);
+        final price = number(task['unitPrice']);
+        final amount = qty * price;
+        directSubtotal += amount;
+        tableRows.add([
+          (task['name'] ?? 'Partida').toString(), unit, qty.toStringAsFixed(2),
+          price.toStringAsFixed(2), amount.toStringAsFixed(2)
+        ]);
+      }
+    }
+  }
+
+  final profitRate = number(config['profit'] ?? '15');
+  final ivaRate = number(config['iva'] ?? '21');
+  final profitAmount = directSubtotal * profitRate / 100;
+  final taxable = directSubtotal + profitAmount;
+  final ivaAmount = taxable * ivaRate / 100;
+  final total = taxable + ivaAmount;
+  String money(double value) => '${value.toStringAsFixed(2)} €';
+
+  pdf.addPage(pw.MultiPage(
+    pageFormat: format,
+    margin: const pw.EdgeInsets.all(32),
+    build: (context) => [
+      pw.Text('PRESUPUESTO', style: pw.TextStyle(
+        fontSize: 22, fontWeight: pw.FontWeight.bold)),
+      pw.SizedBox(height: 5),
+      pw.Text((project['name'] ?? 'Proyecto').toString(),
+        style: pw.TextStyle(fontSize: 15, fontWeight: pw.FontWeight.bold)),
+      pw.SizedBox(height: 14),
+      pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+        pw.Expanded(child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+          pw.Text('EMPRESA', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+          pw.Text((config['company'] ?? '').toString()),
+          pw.Text((config['companyTaxId'] ?? '').toString()),
+          pw.Text((config['companyAddress'] ?? '').toString()),
+          pw.Text((config['companyPhone'] ?? '').toString()),
+          pw.Text((config['companyEmail'] ?? '').toString()),
+        ])),
+        pw.SizedBox(width: 20),
+        pw.Expanded(child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+          pw.Text('CLIENTE', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+          pw.Text((config['client'] ?? '').toString()),
+          pw.Text((config['clientTaxId'] ?? '').toString()),
+          pw.Text((config['clientAddress'] ?? '').toString()),
+        ])),
+      ]),
+      pw.SizedBox(height: 18),
+      pw.TableHelper.fromTextArray(
+        headers: ['Concepto', 'Ud.', 'Medición', 'Precio unit.', 'Importe'],
+        data: tableRows,
+        headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8),
+        cellStyle: const pw.TextStyle(fontSize: 7),
+        headerDecoration: const pw.BoxDecoration(color: PdfColors.blueGrey100),
+        cellAlignment: pw.Alignment.centerLeft,
+        columnWidths: {
+          0: const pw.FlexColumnWidth(4),
+          1: const pw.FlexColumnWidth(0.7),
+          2: const pw.FlexColumnWidth(1),
+          3: const pw.FlexColumnWidth(1.2),
+          4: const pw.FlexColumnWidth(1.2),
+        },
+      ),
+      pw.SizedBox(height: 16),
+      pw.Align(alignment: pw.Alignment.centerRight, child: pw.Container(
+        width: 220,
+        child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
+          pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: [pw.Text('Coste directo'), pw.Text(money(directSubtotal))]),
+          pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: [pw.Text('Beneficio (${profitRate.toStringAsFixed(2)}%)'),
+              pw.Text(money(profitAmount))]),
+          pw.Divider(),
+          pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: [pw.Text('Base imponible'), pw.Text(money(taxable))]),
+          pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: [pw.Text('IVA (${ivaRate.toStringAsFixed(2)}%)'),
+              pw.Text(money(ivaAmount))]),
+          pw.Divider(),
+          pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: [pw.Text('TOTAL', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+              pw.Text(money(total), style: pw.TextStyle(fontWeight: pw.FontWeight.bold))]),
+        ]),
+      )),
+      pw.SizedBox(height: 24),
+      pw.Text('Observaciones: precios unitarios introducidos sin beneficio. '
+        'El beneficio configurado se aplica al coste directo y el IVA a la base imponible.',
+        style: const pw.TextStyle(fontSize: 8)),
+    ],
+    footer: (context) => pw.Align(
+      alignment: pw.Alignment.centerRight,
+      child: pw.Text('Página ${context.pageNumber} de ${context.pagesCount}',
+        style: const pw.TextStyle(fontSize: 8)),
+    ),
+  ));
+  return pdf.save();
+}
 
     class ProjectsPage extends StatefulWidget {
       const ProjectsPage({super.key});
@@ -256,7 +419,7 @@ import 'package:flutter/material.dart';
               title: const Text('Nuevo proyecto'),
               content: SingleChildScrollView(
                 child: Column(
-                    mainAxisSize: MainAxisSize.min,
+                  mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
@@ -344,7 +507,7 @@ import 'package:flutter/material.dart';
       Future<void> deleteProject(int index) async {
         final confirm = await showDialog<bool>(
           context: context,
-          builder: (context) => AlertDialog(
+            builder: (context) => AlertDialog(
             title: const Text('Eliminar proyecto'),
             content: Text('¿Quieres eliminar "${projects[index]['name']}"?'),
             actions: [
@@ -478,6 +641,98 @@ import 'package:flutter/material.dart';
         widget.project['spaces'] = updated;
         await widget.onSave();
         if (mounted) setState(() {});
+      }
+
+      Map<String, dynamic> get _budgetConfig =>
+          Map<String, dynamic>.from(widget.project['budgetConfig'] as Map? ?? {
+            'company': '', 'companyTaxId': '', 'companyAddress': '',
+            'companyPhone': '', 'companyEmail': '', 'client': '',
+            'clientTaxId': '', 'clientAddress': '', 'iva': '21', 'profit': '15'
+          });
+
+      Future<void> editBudgetConfig() async {
+        final config = _budgetConfig;
+        final fields = <String, TextEditingController>{
+          'company': TextEditingController(text: config['company']?.toString() ?? ''),
+          'companyTaxId': TextEditingController(text: config['companyTaxId']?.toString() ?? ''),
+          'companyAddress': TextEditingController(text: config['companyAddress']?.toString() ?? ''),
+          'companyPhone': TextEditingController(text: config['companyPhone']?.toString() ?? ''),
+          'companyEmail': TextEditingController(text: config['companyEmail']?.toString() ?? ''),
+          'client': TextEditingController(text: config['client']?.toString() ?? ''),
+          'clientTaxId': TextEditingController(text: config['clientTaxId']?.toString() ?? ''),
+          'clientAddress': TextEditingController(text: config['clientAddress']?.toString() ?? ''),
+          'iva': TextEditingController(text: config['iva']?.toString() ?? '21'),
+          'profit': TextEditingController(text: config['profit']?.toString() ?? '15'),
+        };
+        final saved = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Configuración del presupuesto'),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Align(alignment: Alignment.centerLeft,
+                      child: Text('Datos de empresa', style: TextStyle(fontWeight: FontWeight.bold))),
+                    _configField(fields['company']!, 'Nombre de empresa'),
+                    _configField(fields['companyTaxId']!, 'NIF / CIF'),
+                    _configField(fields['companyAddress']!, 'Dirección'),
+                    _configField(fields['companyPhone']!, 'Teléfono'),
+                    _configField(fields['companyEmail']!, 'Correo electrónico'),
+                    const SizedBox(height: 8),
+                    const Align(alignment: Alignment.centerLeft,
+                      child: Text('Datos del cliente', style: TextStyle(fontWeight: FontWeight.bold))),
+                    _configField(fields['client']!, 'Nombre del cliente'),
+                    _configField(fields['clientTaxId']!, 'NIF / CIF del cliente'),
+                    _configField(fields['clientAddress']!, 'Dirección del cliente'),
+                    const SizedBox(height: 8),
+                    const Align(alignment: Alignment.centerLeft,
+                      child: Text('Impuestos y beneficio', style: TextStyle(fontWeight: FontWeight.bold))),
+                    _configField(fields['profit']!, 'Beneficio de empresa (%)', number: true),
+                    _configField(fields['iva']!, 'IVA (%)', number: true),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Cancelar')),
+              FilledButton(onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Guardar')),
+            ],
+          ),
+        );
+        if (saved == true) {
+          widget.project['budgetConfig'] = {
+            for (final entry in fields.entries) entry.key: entry.value.text.trim(),
+          };
+          await widget.onSave();
+          if (mounted) setState(() {});
+        }
+        for (final controller in fields.values) {
+          controller.dispose();
+        }
+      }
+
+      Widget _configField(TextEditingController controller, String label,
+          {bool number = false}) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: TextField(
+          controller: controller,
+            keyboardType: number
+              ? const TextInputType.numberWithOptions(decimal: true)
+              : TextInputType.text,
+          decoration: InputDecoration(labelText: label, border: const OutlineInputBorder(), isDense: true),
+        ),
+      );
+
+      Future<void> generateBudgetPdf() async {
+        await Printing.layoutPdf(
+          onLayout: (format) => _buildBudgetPdf(widget.project, format),
+          name: 'Presupuesto_${(widget.project['name'] ?? 'Obra').toString().replaceAll(' ', '_')}.pdf',
+        );
       }
 
       Future<void> addSpace() async {
@@ -642,6 +897,7 @@ import 'package:flutter/material.dart';
                           if (selected.contains('Otro') && otherName.isEmpty) {
                             return;
                           }
+
                           Navigator.pop(context, {
                             'quantities': quantities,
                             'otherName': otherName,
@@ -722,8 +978,22 @@ import 'package:flutter/material.dart';
       @override
       Widget build(BuildContext context) {
         final currentSpaces = spaces;
-        return Scaffold(
-          appBar: AppBar(title: Text(widget.project['name'] ?? 'Espacios')),
+          return Scaffold(
+          appBar: AppBar(
+            title: Text(widget.project['name'] ?? 'Espacios'),
+            actions: [
+              IconButton(
+                tooltip: 'Configurar presupuesto',
+                onPressed: editBudgetConfig,
+                icon: const Icon(Icons.tune),
+              ),
+              IconButton(
+                tooltip: 'Generar presupuesto PDF',
+                onPressed: generateBudgetPdf,
+                icon: const Icon(Icons.picture_as_pdf_outlined),
+              ),
+            ],
+          ),
           floatingActionButton: FloatingActionButton.extended(
             onPressed: addSpace,
             icon: const Icon(Icons.add),
@@ -811,8 +1081,164 @@ import 'package:flutter/material.dart';
 
       Map<String, dynamic> _newSubtask(String name) => {
         'name': name, 'description': '', 'unit': 'ud', 'quantity': '1',
+        'unitPrice': '0', 'measurements': <Map<String, dynamic>>[],
         'length': '', 'width': '', 'height': '', 'observations': ''
       };
+
+      double _number(dynamic value) =>
+          double.tryParse((value ?? '').toString().replaceAll(',', '.')) ?? 0;
+
+      double _measurementValue(Map<String, dynamic> measurement, String unit) {
+        final length = _number(measurement['length']);
+        final width = _number(measurement['width']);
+        final height = _number(measurement['height']);
+        final count = _number(measurement['quantity']);
+        if (unit == 'm²') {
+          return length > 0 && width > 0 ? length * width : count;
+        }
+        if (unit == 'm³') {
+          return length > 0 && width > 0 && height > 0
+              ? length * width * height : count;
+        }
+        if (unit == 'm') return length > 0 ? length : count;
+        return count > 0 ? count : 1;
+      }
+
+      double _taskQuantity(Map<String, dynamic> task) {
+        final measurements = (task['measurements'] as List? ?? [])
+            .map((item) => Map<String, dynamic>.from(item as Map)).toList();
+        if (measurements.isEmpty) return _number(task['quantity']).clamp(0, double.infinity).toDouble();
+        final unit = task['unit']?.toString() ?? 'ud';
+        return measurements.fold<double>(
+          0, (sum, item) => sum + _measurementValue(item, unit));
+      }
+
+      Future<List<Map<String, dynamic>>?> _editMeasurements(
+          List<dynamic> existing, String taskName, String unit) async {
+        final rows = <Map<String, TextEditingController>>[];
+        for (final item in existing) {
+          final data = Map<String, dynamic>.from(item as Map);
+          rows.add({
+            'name': TextEditingController(text: data['name']?.toString() ?? ''),
+            'length': TextEditingController(text: data['length']?.toString() ?? ''),
+            'width': TextEditingController(text: data['width']?.toString() ?? ''),
+            'height': TextEditingController(text: data['height']?.toString() ?? ''),
+            'quantity': TextEditingController(text: data['quantity']?.toString() ?? ''),
+          });
+        }
+
+        void addRow() => rows.add({
+          'name': TextEditingController(),
+          'length': TextEditingController(),
+          'width': TextEditingController(),
+          'height': TextEditingController(),
+          'quantity': TextEditingController(),
+        });
+
+        final result = await showDialog<List<Map<String, dynamic>>>(
+          context: context,
+          builder: (context) => StatefulBuilder(
+            builder: (context, setDialogState) => AlertDialog(
+              title: Text('Mediciones · $taskName'),
+              content: SizedBox(
+                width: double.maxFinite,
+                height: 440,
+                child: Column(
+                  children: [
+                    Text('Añade solo las mediciones que necesites. '
+                        'Puedes dejar una única medición general o dividir por paredes, zonas, etc.'),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: ListView.builder(
+                        itemCount: rows.length,
+                        itemBuilder: (context, index) {
+                          final row = rows[index];
+                          return Card(
+                            margin: const EdgeInsets.only(bottom: 8),
+                            child: Padding(
+                              padding: const EdgeInsets.all(10),
+                              child: Column(
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(child: Text('Medición ${index + 1}',
+                                          style: const TextStyle(fontWeight: FontWeight.bold))),
+                                      IconButton(
+                                        tooltip: 'Eliminar medición',
+                                        onPressed: () => setDialogState(() {
+                                          final removed = rows.removeAt(index);
+                                          for (final controller in removed.values) {
+                                            controller.dispose();
+                                          }
+                                        }),
+                                        icon: const Icon(Icons.delete_outline),
+                                      ),
+                                    ],
+                                  ),
+                                  _field(row['name']!, 'Nombre (ej. Pared 1)'),
+                                  Row(children: [
+                                    Expanded(child: _field(row['length']!, 'Largo (m)', number: true)),
+                                    const SizedBox(width: 8),
+                                    Expanded(child: _field(row['width']!,
+                                        unit == 'm²' ? 'Ancho/alto (m)' : 'Ancho (m)', number: true)),
+                                  ]),
+                                  if (unit == 'm³')
+                                    _field(row['height']!, 'Altura (m)', number: true),
+                                  _field(row['quantity']!, 'Cantidad manual (si no calculas por dimensiones)',
+                                      number: true),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: () => setDialogState(addRow),
+                        icon: const Icon(Icons.add),
+                        label: const Text('Añadir otra medición'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context),
+                    child: const Text('Cancelar')),
+                TextButton(onPressed: () => Navigator.pop(context, <Map<String, dynamic>>[]),
+                    child: const Text('Quitar todas')),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context, [
+                    for (final row in rows)
+                      {
+                        for (final entry in row.entries)
+                          entry.key: entry.value.text.trim(),
+                      }
+                  ]),
+                  child: const Text('Guardar mediciones'),
+                ),
+              ],
+            ),
+          ),
+        );
+
+        for (final row in rows) {
+          for (final controller in row.values) {
+            controller.dispose();
+          }
+        }
+        return result;
+      }
+
+      String _measurementLabel(Map<String, dynamic> task) {
+        final list = (task['measurements'] as List? ?? []);
+        if (list.isEmpty) return 'Sin mediciones adicionales';
+        final unit = task['unit']?.toString() ?? 'ud';
+        final total = _taskQuantity(task);
+        return '${list.length} mediciones · ${total.toStringAsFixed(2)} $unit';
+      }
 
       Future<void> addCustomTask() async {
         final controller = TextEditingController();
@@ -898,7 +1324,7 @@ import 'package:flutter/material.dart';
               return AlertDialog(
                 title: const Text('Buscar partidas y subpartidas'),
                 content: SizedBox(
-                    width: double.maxFinite,
+                  width: double.maxFinite,
                   height: 470,
                   child: Column(
                     children: [
@@ -937,7 +1363,7 @@ import 'package:flutter/material.dart';
                                     title: Text(item.value),
                                     subtitle: Text(item.key,
                                         style: Theme.of(context).textTheme.bodySmall),
-                                    value: isSelected,
+                                      value: isSelected,
                                     onChanged: (value) {
                                       setDialogState(() {
                                         final group = selected.putIfAbsent(
@@ -1081,6 +1507,7 @@ import 'package:flutter/material.dart';
           'name': TextEditingController(text: task['name']?.toString() ?? ''),
           'description': TextEditingController(text: task['description']?.toString() ?? ''),
           'quantity': TextEditingController(text: task['quantity']?.toString() ?? '1'),
+          'unitPrice': TextEditingController(text: task['unitPrice']?.toString() ?? '0'),
           'length': TextEditingController(text: task['length']?.toString() ?? ''),
           'width': TextEditingController(text: task['width']?.toString() ?? ''),
           'height': TextEditingController(text: task['height']?.toString() ?? ''),
@@ -1109,10 +1536,25 @@ import 'package:flutter/material.dart';
                           if (value != null) setDialogState(() => unit = value);
                         },
                       ),
-                      _field(controllers['quantity']!, 'Cantidad', number: true),
+                      _field(controllers['quantity']!, 'Cantidad manual', number: true),
+                      _field(controllers['unitPrice']!, 'Precio unitario sin beneficio (€)', number: true),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          final result = await _editMeasurements(
+                            task['measurements'] as List? ?? [],
+                            task['name']?.toString() ?? 'Subpartida', unit);
+                          if (result != null) {
+                            task['measurements'] = result;
+                            setDialogState(() {});
+                          }
+                        },
+                        icon: const Icon(Icons.straighten),
+                        label: Text('Mediciones: ${(task['measurements'] as List? ?? []).length} · ${_measurementLabel(task)}'),
+                      ),
                       const SizedBox(height: 8),
                       const Align(alignment: Alignment.centerLeft,
-                          child: Text('Dimensiones (opcionales)',
+                          child: Text('Dimensiones antiguas (compatibilidad)',
                               style: TextStyle(fontWeight: FontWeight.bold))),
                       _field(controllers['length']!, 'Longitud', number: true),
                       _field(controllers['width']!, 'Anchura', number: true),
@@ -1169,6 +1611,7 @@ import 'package:flutter/material.dart';
           'name': TextEditingController(text: task['name']?.toString() ?? ''),
           'description': TextEditingController(text: task['description']?.toString() ?? ''),
           'quantity': TextEditingController(text: task['quantity']?.toString() ?? '1'),
+          'unitPrice': TextEditingController(text: task['unitPrice']?.toString() ?? '0'),
           'length': TextEditingController(text: task['length']?.toString() ?? ''),
           'width': TextEditingController(text: task['width']?.toString() ?? ''),
           'height': TextEditingController(text: task['height']?.toString() ?? ''),
@@ -1176,7 +1619,7 @@ import 'package:flutter/material.dart';
         };
         String unit = task['unit']?.toString() ?? 'ud';
 
-        final saved = await showDialog<bool>(
+          final saved = await showDialog<bool>(
           context: context,
           builder: (context) => StatefulBuilder(
             builder: (context, setDialogState) => AlertDialog(
@@ -1198,10 +1641,25 @@ import 'package:flutter/material.dart';
                           if (value != null) setDialogState(() => unit = value);
                         },
                       ),
-                      _field(controllers['quantity']!, 'Cantidad', number: true),
+                      _field(controllers['quantity']!, 'Cantidad manual', number: true),
+                      _field(controllers['unitPrice']!, 'Precio unitario sin beneficio (€)', number: true),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          final result = await _editMeasurements(
+                            task['measurements'] as List? ?? [],
+                            task['name']?.toString() ?? 'Subpartida', unit);
+                          if (result != null) {
+                            task['measurements'] = result;
+                            setDialogState(() {});
+                          }
+                        },
+                        icon: const Icon(Icons.straighten),
+                        label: Text('Mediciones: ${(task['measurements'] as List? ?? []).length} · ${_measurementLabel(task)}'),
+                      ),
                       const SizedBox(height: 8),
                       const Align(alignment: Alignment.centerLeft,
-                          child: Text('Dimensiones (opcionales)',
+                          child: Text('Dimensiones antiguas (compatibilidad)',
                               style: TextStyle(fontWeight: FontWeight.bold))),
                       _field(controllers['length']!, 'Longitud', number: true),
                       _field(controllers['width']!, 'Anchura', number: true),
@@ -1241,7 +1699,7 @@ import 'package:flutter/material.dart';
         return Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: TextField(
-              controller: controller,
+            controller: controller,
             keyboardType: number
                 ? const TextInputType.numberWithOptions(decimal: true)
                 : TextInputType.text,
@@ -1335,7 +1793,8 @@ import 'package:flutter/material.dart';
                                       leading: const Icon(Icons.subdirectory_arrow_right),
                                       title: Text(subtask['name'] ?? 'Subpartida'),
                                       subtitle: Text(
-                                        '${subtask['quantity'] ?? '1'} ${subtask['unit'] ?? 'ud'}'
+                                        '${_taskQuantity(subtask).toStringAsFixed(2)} ${subtask['unit'] ?? 'ud'}'
+                                        ' · ${_number(subtask['unitPrice']).toStringAsFixed(2)} €/ud'
                                         '${(subtask['description'] ?? '').toString().isNotEmpty ? '\\n${subtask['description']}' : ''}',
                                       ),
                                       isThreeLine:
