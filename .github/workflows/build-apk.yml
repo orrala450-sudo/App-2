@@ -21,6 +21,10 @@ jobs:
       - name: Crear estructura Android
         run: flutter create . --platforms=android
 
+      - name: Añadir permiso de Internet
+        run: |
+          sed -i '/<application/i\    <uses-permission android:name="android.permission.INTERNET"/>' android/app/src/main/AndroidManifest.xml
+
       - name: Instalar dependencias
         run: flutter pub get
 
@@ -32,4 +36,3 @@ jobs:
         with:
           name: obra-manager-apk
           path: build/app/outputs/flutter-apk/app-release.apk
-          
