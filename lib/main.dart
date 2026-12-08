@@ -254,7 +254,7 @@ String _defaultTaskUnit(String name) {
     'pintura de paredes', 'pintura de techos',
     'demolición de tabiquería', 'demolicion de tabiqueria',
   ];
-    return areaConcepts.any((concept) => n.contains(concept)) ? 'm²' : 'ud';
+  return areaConcepts.any((concept) => n.contains(concept)) ? 'm²' : 'ud';
 }
 
 String _effectiveTaskUnit(Map<String, dynamic> task) {
@@ -296,7 +296,8 @@ double _pdfTaskQuantity(Map<String, dynamic> task, Map<String, dynamic> space) {
     final area = _spaceAreaForTask(space, task['name']?.toString() ?? '');
     if (area > 0) return area;
   }
-  return (double.tryParse((task['quantity'] ?? '1').toString().replaceAll(',', '.')) ?? 1).clamp(0, double.infinity).toDouble();
+  return (double.tryParse((task['quantity'] ?? '1').toString().replaceAll(',', '.')) ?? 1).clamp(0,
+                                                                            double.infinity).toDouble();
 }
 
 Future<Uint8List> _buildBudgetPdf(
@@ -308,6 +309,8 @@ Future<Uint8List> _buildBudgetPdf(
   double quantity(Map<String, dynamic> task, Map<String, dynamic> space) =>
       _pdfTaskQuantity(task, space);
 
+  final profitRate = number(config['profit'] ?? '15');
+  final ivaRate = number(config['iva'] ?? '21');
   final tableRows = <List<String>>[];
   double directSubtotal = 0;
   final spaces = (project['spaces'] as List? ?? []);
@@ -323,7 +326,8 @@ Future<Uint8List> _buildBudgetPdf(
           final child = Map<String, dynamic>.from(rawChild as Map);
           final unit = _effectiveTaskUnit(child);
           final qty = quantity(child, space);
-          final price = number(child['unitPrice']);
+          final basePrice = number(child['unitPrice']);
+          final price = double.parse((basePrice * (1 + profitRate / 100)).toStringAsFixed(2));
           final amount = qty * price;
           directSubtotal += amount;
           var description = (child['description'] ?? '').toString();
@@ -349,7 +353,8 @@ Future<Uint8List> _buildBudgetPdf(
       } else {
         final unit = _effectiveTaskUnit(task);
         final qty = quantity(task, space);
-        final price = number(task['unitPrice']);
+        final basePrice = number(task['unitPrice']);
+        final price = double.parse((basePrice * (1 + profitRate / 100)).toStringAsFixed(2));
         final amount = qty * price;
         directSubtotal += amount;
         tableRows.add([
@@ -360,10 +365,7 @@ Future<Uint8List> _buildBudgetPdf(
     }
   }
 
-  final profitRate = number(config['profit'] ?? '15');
-  final ivaRate = number(config['iva'] ?? '21');
-  final profitAmount = directSubtotal * profitRate / 100;
-  final taxable = directSubtotal + profitAmount;
+  final taxable = directSubtotal;
   final ivaAmount = taxable * ivaRate / 100;
   final total = taxable + ivaAmount;
   String money(double value) => '${value.toStringAsFixed(2)} €';
@@ -416,13 +418,8 @@ Future<Uint8List> _buildBudgetPdf(
         width: 220,
         child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
           pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-            children: [pw.Text('Coste directo'), pw.Text(money(directSubtotal))]),
-          pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-            children: [pw.Text('Beneficio (${profitRate.toStringAsFixed(2)}%)'),
-              pw.Text(money(profitAmount))]),
-          pw.Divider(),
-          pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             children: [pw.Text('Base imponible'), pw.Text(money(taxable))]),
+          pw.Divider(),
           pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             children: [pw.Text('IVA (${ivaRate.toStringAsFixed(2)}%)'),
               pw.Text(money(ivaAmount))]),
@@ -433,9 +430,6 @@ Future<Uint8List> _buildBudgetPdf(
         ]),
       )),
       pw.SizedBox(height: 24),
-      pw.Text('Observaciones: precios unitarios introducidos sin beneficio. '
-        'El beneficio configurado se aplica al coste directo y el IVA a la base imponible.',
-        style: const pw.TextStyle(fontSize: 8)),
     ],
     footer: (context) => pw.Align(
       alignment: pw.Alignment.centerRight,
@@ -508,7 +502,7 @@ Future<Uint8List> _buildBudgetPdf(
                           label: const Text('Reforma'),
                           selected: selectedType == 'Reforma',
                           onSelected: (_) {
-                              setDialogState(() => selectedType = 'Reforma');
+                            setDialogState(() => selectedType = 'Reforma');
                           },
                         ),
                         ChoiceChip(
@@ -601,7 +595,7 @@ Future<Uint8List> _buildBudgetPdf(
 
       Future<void> duplicateProject(int index) async {
         final original = projects[index];
-        final copy = jsonDecode(jsonEncode(original)) as Map<String, dynamic>;
+          final copy = jsonDecode(jsonEncode(original)) as Map<String, dynamic>;
         copy['name'] = '${original['name']} (copia)';
         setState(() => projects.add(copy));
         await saveProjects();
@@ -765,7 +759,7 @@ Future<Uint8List> _buildBudgetPdf(
               if (row.length <= [typeCol, nameCol, priceCol].reduce((a,b) => a > b ? a : b)) continue;
               final type = row[typeCol].toString().trim();
               final name = row[nameCol].toString().trim();
-                final price = _priceNumber(row[priceCol]);
+              final price = _priceNumber(row[priceCol]);
               if (type.isEmpty || name.isEmpty || price <= 0) continue;
               final key = '${_normalizePriceKey(type)}|${_normalizePriceKey(name)}';
               priceMap[key] = {
@@ -940,8 +934,7 @@ Future<Uint8List> _buildBudgetPdf(
           decoration: InputDecoration(labelText: label, border: const OutlineInputBorder(), isDense: true),
         ),
       );
-
-      Future<void> generateBudgetPdf() async {
+        Future<void> generateBudgetPdf() async {
         await Printing.layoutPdf(
           onLayout: (format) => _buildBudgetPdf(widget.project, format),
           name: 'Presupuesto_${(widget.project['name'] ?? 'Obra').toString().replaceAll(' ', '_')}.pdf',
@@ -1062,7 +1055,7 @@ Future<Uint8List> _buildBudgetPdf(
                                       decoration: const InputDecoration(
                                         labelText: 'Cantidad',
                                         isDense: true,
-                                          border: OutlineInputBorder(),
+                                        border: OutlineInputBorder(),
                                       ),
                                     ),
                                   ),
@@ -1254,6 +1247,7 @@ Future<Uint8List> _buildBudgetPdf(
                               builder: (_) => TasksPage(
                                 space: space,
                                 projectType: widget.project['type'] ?? 'Reforma',
+                                profitRate: double.tryParse(((widget.project['budgetConfig'] as Map?)?['profit'] ?? '15').toString().replaceAll(',', '.')) ?? 15,
                                 onSave: () async {
                                   final updated = spaces;
                                   updated[index] = space;
@@ -1275,12 +1269,14 @@ Future<Uint8List> _buildBudgetPdf(
     class TasksPage extends StatefulWidget {
       final Map<String, dynamic> space;
       final String projectType;
+      final double profitRate;
       final Future<void> Function() onSave;
 
       const TasksPage({
         super.key,
         required this.space,
-        required this.projectType,
+          required this.projectType,
+        required this.profitRate,
         required this.onSave,
       });
 
@@ -1308,6 +1304,9 @@ Future<Uint8List> _buildBudgetPdf(
 
       double _number(dynamic value) =>
           double.tryParse((value ?? '').toString().replaceAll(',', '.')) ?? 0;
+
+      double _priceWithProfit(dynamic basePrice) =>
+          double.parse((_number(basePrice) * (1 + widget.profitRate / 100)).toStringAsFixed(2));
 
       double _measurementValue(Map<String, dynamic> measurement, String unit) {
         final length = _number(measurement['length']);
@@ -1362,7 +1361,7 @@ Future<Uint8List> _buildBudgetPdf(
           'length': TextEditingController(),
           'width': TextEditingController(),
           'height': TextEditingController(),
-            'quantity': TextEditingController(),
+          'quantity': TextEditingController(),
         });
 
         final result = await showDialog<List<Map<String, dynamic>>>(
@@ -1619,7 +1618,7 @@ Future<Uint8List> _buildBudgetPdf(
                 ),
                 actions: [
                   TextButton(onPressed: () => Navigator.pop(context),
-                             child: const Text('Cancelar')),
+                      child: const Text('Cancelar')),
                   FilledButton(
                     onPressed: selected.isEmpty
                         ? null
@@ -1748,7 +1747,7 @@ Future<Uint8List> _buildBudgetPdf(
           context: context,
           builder: (context) => StatefulBuilder(
             builder: (context, setDialogState) => AlertDialog(
-              title: const Text('Datos de la subpartida'),
+                title: const Text('Datos de la subpartida'),
               content: SizedBox(
                 width: double.maxFinite,
                 child: SingleChildScrollView(
@@ -1767,7 +1766,39 @@ Future<Uint8List> _buildBudgetPdf(
                         },
                       ),
                       _field(controllers['quantity']!, 'Cantidad manual', number: true),
-                      _field(controllers['unitPrice']!, 'Precio unitario sin beneficio (€)', number: true),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: TextField(
+                          controller: controllers['unitPrice'],
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          onChanged: (_) => setDialogState(() {}),
+                          decoration: const InputDecoration(
+                            labelText: 'Precio unitario sin beneficio (€)',
+                            border: OutlineInputBorder(), isDense: true,
+                          ),
+                        ),
+                      ),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        margin: const EdgeInsets.only(bottom: 8),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('Precio unitario con beneficio incluido',
+                              style: TextStyle(fontWeight: FontWeight.w600)),
+                            const SizedBox(height: 4),
+                            Text('${_priceWithProfit(controllers['unitPrice']!.text).toStringAsFixed(2)} €/${unit}',
+                              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                            Text('Beneficio de empresa: ${widget.profitRate.toStringAsFixed(2)}%',
+                              style: Theme.of(context).textTheme.bodySmall),
+                          ],
+                        ),
+                      ),
                       const SizedBox(height: 8),
                       OutlinedButton.icon(
                         onPressed: () async {
@@ -1872,7 +1903,39 @@ Future<Uint8List> _buildBudgetPdf(
                         },
                       ),
                       _field(controllers['quantity']!, 'Cantidad manual', number: true),
-                      _field(controllers['unitPrice']!, 'Precio unitario sin beneficio (€)', number: true),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: TextField(
+                          controller: controllers['unitPrice'],
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          onChanged: (_) => setDialogState(() {}),
+                          decoration: const InputDecoration(
+                            labelText: 'Precio unitario sin beneficio (€)',
+                            border: OutlineInputBorder(), isDense: true,
+                          ),
+                        ),
+                      ),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        margin: const EdgeInsets.only(bottom: 8),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('Precio unitario con beneficio incluido',
+                              style: TextStyle(fontWeight: FontWeight.w600)),
+                            const SizedBox(height: 4),
+                            Text('${_priceWithProfit(controllers['unitPrice']!.text).toStringAsFixed(2)} €/${unit}',
+                              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                            Text('Beneficio de empresa: ${widget.profitRate.toStringAsFixed(2)}%',
+                              style: Theme.of(context).textTheme.bodySmall),
+                          ],
+                        ),
+                      ),
                       const SizedBox(height: 8),
                       OutlinedButton.icon(
                         onPressed: () async {
@@ -1961,7 +2024,7 @@ Future<Uint8List> _buildBudgetPdf(
           body: Column(
             children: [
               Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                 child: Column(
                   children: [
                     SizedBox(
@@ -1981,7 +2044,7 @@ Future<Uint8List> _buildBudgetPdf(
                         label: const Text('Añadir / editar medidas del espacio'),
                       ),
                     ),
-                    Align(
+                      Align(
                       alignment: Alignment.centerLeft,
                       child: Padding(
                         padding: const EdgeInsets.only(top: 4, left: 4),
@@ -2024,7 +2087,7 @@ Future<Uint8List> _buildBudgetPdf(
                                       title: Text(subtask['name'] ?? 'Subpartida'),
                                       subtitle: Text(
                                         '${_taskQuantity(subtask).toStringAsFixed(2)} ${_taskUnit(subtask)}'
-                                        ' · ${_number(subtask['unitPrice']).toStringAsFixed(2)} €/${_taskUnit(subtask)}'
+                                        ' · ${_priceWithProfit(subtask['unitPrice']).toStringAsFixed(2)} €/${_taskUnit(subtask)}'
                                         '${(subtask['description'] ?? '').toString().isNotEmpty ? '\\n${subtask['description']}' : ''}',
                                       ),
                                       isThreeLine:
