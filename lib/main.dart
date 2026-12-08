@@ -239,28 +239,74 @@ double _priceNumber(dynamic value) {
 
 
 
-Future<Uint8List> _buildBudgetPdf(
-    Map<String, dynamic> project, PdfPageFormat format) async {
-  final pdf = pw.Document();
-  final config = Map<String, dynamic>.from(project['budgetConfig'] as Map? ?? {});
-  double number(dynamic value) =>
-      double.tryParse((value ?? '').toString().replaceAll(',', '.')) ?? 0;
-  double quantity(Map<String, dynamic> task) {
-    final measurements = (task['measurements'] as List? ?? [])
-        .map((item) => Map<String, dynamic>.from(item as Map)).toList();
-    if (measurements.isEmpty) return number(task['quantity']).clamp(0, double.infinity).toDouble();
-    final unit = task['unit']?.toString() ?? 'ud';
+String _normalizedTaskName(dynamic value) =>
+    (value ?? '').toString().toLowerCase().trim();
+
+String _defaultTaskUnit(String name) {
+  final n = _normalizedTaskName(name);
+  const areaConcepts = [
+    'demolición de alicatados', 'demolicion de alicatados',
+    'demolición de alicatado', 'demolicion de alicatado',
+    'demolición de pavimentos', 'demolicion de pavimentos',
+    'colocación de alicatado', 'colocacion de alicatado',
+    'colocación de alicatados', 'colocacion de alicatados',
+    'colocación de pavimento', 'colocacion de pavimento',
+    'pintura de paredes', 'pintura de techos',
+    'demolición de tabiquería', 'demolicion de tabiqueria',
+  ];
+    return areaConcepts.any((concept) => n.contains(concept)) ? 'm²' : 'ud';
+}
+
+String _effectiveTaskUnit(Map<String, dynamic> task) {
+  final stored = task['unit']?.toString() ?? '';
+  if (stored.isNotEmpty && stored != 'ud') return stored;
+  return _defaultTaskUnit(task['name']?.toString() ?? '');
+}
+
+double _spaceAreaForTask(Map<String, dynamic> space, String taskName) {
+  final m = Map<String, dynamic>.from(space['measurements'] as Map? ?? {});
+  double n(dynamic v) => double.tryParse((v ?? '').toString().replaceAll(',', '.')) ?? 0;
+  final l = n(m['length']);
+  final w = n(m['width']);
+  final h = n(m['height']);
+  if (l <= 0 || w <= 0) return 0;
+  final name = _normalizedTaskName(taskName);
+  final isWalls = name.contains('pared') || name.contains('alicatado') ||
+      name.contains('tabiquer') || name.contains('paramento') ||
+      name.contains('fachada');
+  if (isWalls) return h > 0 ? 2 * (l + w) * h : 0;
+  return l * w;
+}
+
+double _pdfTaskQuantity(Map<String, dynamic> task, Map<String, dynamic> space) {
+  final measurements = (task['measurements'] as List? ?? [])
+      .map((item) => Map<String, dynamic>.from(item as Map)).toList();
+  final unit = _effectiveTaskUnit(task);
+  if (measurements.isNotEmpty) {
     return measurements.fold<double>(0, (sum, item) {
-      final l = number(item['length']);
-      final w = number(item['width']);
-        final h = number(item['height']);
-      final q = number(item['quantity']);
+      double n(dynamic v) => double.tryParse((v ?? '').toString().replaceAll(',', '.')) ?? 0;
+      final l = n(item['length']), w = n(item['width']), h = n(item['height']), q = n(item['quantity']);
       if (unit == 'm²') return sum + (l > 0 && w > 0 ? l * w : q);
       if (unit == 'm³') return sum + (l > 0 && w > 0 && h > 0 ? l * w * h : q);
       if (unit == 'm') return sum + (l > 0 ? l : q);
       return sum + (q > 0 ? q : 1);
     });
   }
+  if (unit == 'm²') {
+    final area = _spaceAreaForTask(space, task['name']?.toString() ?? '');
+    if (area > 0) return area;
+  }
+  return (double.tryParse((task['quantity'] ?? '1').toString().replaceAll(',', '.')) ?? 1).clamp(0, double.infinity).toDouble();
+}
+
+Future<Uint8List> _buildBudgetPdf(
+    Map<String, dynamic> project, PdfPageFormat format) async {
+  final pdf = pw.Document();
+  final config = Map<String, dynamic>.from(project['budgetConfig'] as Map? ?? {});
+  double number(dynamic value) =>
+      double.tryParse((value ?? '').toString().replaceAll(',', '.')) ?? 0;
+  double quantity(Map<String, dynamic> task, Map<String, dynamic> space) =>
+      _pdfTaskQuantity(task, space);
 
   final tableRows = <List<String>>[];
   double directSubtotal = 0;
@@ -275,8 +321,8 @@ Future<Uint8List> _buildBudgetPdf(
         final children = (task['subtasks'] as List? ?? []);
         for (final rawChild in children) {
           final child = Map<String, dynamic>.from(rawChild as Map);
-          final unit = child['unit']?.toString() ?? 'ud';
-          final qty = quantity(child);
+          final unit = _effectiveTaskUnit(child);
+          final qty = quantity(child, space);
           final price = number(child['unitPrice']);
           final amount = qty * price;
           directSubtotal += amount;
@@ -301,8 +347,8 @@ Future<Uint8List> _buildBudgetPdf(
           ]);
         }
       } else {
-        final unit = task['unit']?.toString() ?? 'ud';
-        final qty = quantity(task);
+        final unit = _effectiveTaskUnit(task);
+        final qty = quantity(task, space);
         final price = number(task['unitPrice']);
         final amount = qty * price;
         directSubtotal += amount;
@@ -462,10 +508,10 @@ Future<Uint8List> _buildBudgetPdf(
                           label: const Text('Reforma'),
                           selected: selectedType == 'Reforma',
                           onSelected: (_) {
-                            setDialogState(() => selectedType = 'Reforma');
+                              setDialogState(() => selectedType = 'Reforma');
                           },
                         ),
-                          ChoiceChip(
+                        ChoiceChip(
                           avatar: const Icon(Icons.apartment, size: 18),
                           label: const Text('Construcción'),
                           selected: selectedType == 'Construcción',
@@ -678,7 +724,8 @@ Future<Uint8List> _buildBudgetPdf(
 
 
       bool syncingPrices = false;
-        Future<void> syncPricesFromSheet() async {
+
+      Future<void> syncPricesFromSheet() async {
         if (syncingPrices) return;
         setState(() => syncingPrices = true);
         try {
@@ -718,7 +765,7 @@ Future<Uint8List> _buildBudgetPdf(
               if (row.length <= [typeCol, nameCol, priceCol].reduce((a,b) => a > b ? a : b)) continue;
               final type = row[typeCol].toString().trim();
               final name = row[nameCol].toString().trim();
-              final price = _priceNumber(row[priceCol]);
+                final price = _priceNumber(row[priceCol]);
               if (type.isEmpty || name.isEmpty || price <= 0) continue;
               final key = '${_normalizePriceKey(type)}|${_normalizePriceKey(name)}';
               priceMap[key] = {
@@ -890,7 +937,7 @@ Future<Uint8List> _buildBudgetPdf(
           keyboardType: number
               ? const TextInputType.numberWithOptions(decimal: true)
               : TextInputType.text,
-            decoration: InputDecoration(labelText: label, border: const OutlineInputBorder(), isDense: true),
+          decoration: InputDecoration(labelText: label, border: const OutlineInputBorder(), isDense: true),
         ),
       );
 
@@ -1015,7 +1062,7 @@ Future<Uint8List> _buildBudgetPdf(
                                       decoration: const InputDecoration(
                                         labelText: 'Cantidad',
                                         isDense: true,
-                                        border: OutlineInputBorder(),
+                                          border: OutlineInputBorder(),
                                       ),
                                     ),
                                   ),
@@ -1232,7 +1279,7 @@ Future<Uint8List> _buildBudgetPdf(
 
       const TasksPage({
         super.key,
-          required this.space,
+        required this.space,
         required this.projectType,
         required this.onSave,
       });
@@ -1254,7 +1301,7 @@ Future<Uint8List> _buildBudgetPdf(
       }
 
       Map<String, dynamic> _newSubtask(String name) => {
-        'name': name, 'description': '', 'unit': 'ud', 'quantity': '1',
+        'name': name, 'description': '', 'unit': _defaultTaskUnit(name), 'quantity': '1',
         'unitPrice': '0', 'measurements': <Map<String, dynamic>>[],
         'length': '', 'width': '', 'height': '', 'observations': ''
       };
@@ -1278,13 +1325,22 @@ Future<Uint8List> _buildBudgetPdf(
         return count > 0 ? count : 1;
       }
 
+      String _taskUnit(Map<String, dynamic> task) => _effectiveTaskUnit(task);
+
       double _taskQuantity(Map<String, dynamic> task) {
         final measurements = (task['measurements'] as List? ?? [])
             .map((item) => Map<String, dynamic>.from(item as Map)).toList();
-        if (measurements.isEmpty) return _number(task['quantity']).clamp(0, double.infinity).toDouble();
-        final unit = task['unit']?.toString() ?? 'ud';
-        return measurements.fold<double>(
-          0, (sum, item) => sum + _measurementValue(item, unit));
+        final unit = _taskUnit(task);
+        if (measurements.isNotEmpty) {
+          return measurements.fold<double>(
+            0, (sum, item) => sum + _measurementValue(item, unit));
+        }
+        if (unit == 'm²') {
+          final generalArea = _spaceAreaForTask(
+              widget.space, task['name']?.toString() ?? '');
+          if (generalArea > 0) return generalArea;
+        }
+        return _number(task['quantity']).clamp(0, double.infinity).toDouble();
       }
 
       Future<List<Map<String, dynamic>>?> _editMeasurements(
@@ -1306,7 +1362,7 @@ Future<Uint8List> _buildBudgetPdf(
           'length': TextEditingController(),
           'width': TextEditingController(),
           'height': TextEditingController(),
-          'quantity': TextEditingController(),
+            'quantity': TextEditingController(),
         });
 
         final result = await showDialog<List<Map<String, dynamic>>>(
@@ -1409,7 +1465,7 @@ Future<Uint8List> _buildBudgetPdf(
       String _measurementLabel(Map<String, dynamic> task) {
         final list = (task['measurements'] as List? ?? []);
         if (list.isEmpty) return 'Sin mediciones adicionales';
-        final unit = task['unit']?.toString() ?? 'ud';
+        final unit = _taskUnit(task);
         final total = _taskQuantity(task);
         return '${list.length} mediciones · ${total.toStringAsFixed(2)} $unit';
       }
@@ -1446,7 +1502,7 @@ Future<Uint8List> _buildBudgetPdf(
       }
 
       Future<void> addSubtask(int groupIndex) async {
-          final controller = TextEditingController();
+        final controller = TextEditingController();
         final name = await showDialog<String>(
           context: context,
           builder: (context) => AlertDialog(
@@ -1563,7 +1619,7 @@ Future<Uint8List> _buildBudgetPdf(
                 ),
                 actions: [
                   TextButton(onPressed: () => Navigator.pop(context),
-                      child: const Text('Cancelar')),
+                             child: const Text('Cancelar')),
                   FilledButton(
                     onPressed: selected.isEmpty
                         ? null
@@ -1687,7 +1743,7 @@ Future<Uint8List> _buildBudgetPdf(
           'height': TextEditingController(text: task['height']?.toString() ?? ''),
           'observations': TextEditingController(text: task['observations']?.toString() ?? ''),
         };
-        String unit = task['unit']?.toString() ?? 'ud';
+        String unit = _effectiveTaskUnit(task);
         final saved = await showDialog<bool>(
           context: context,
           builder: (context) => StatefulBuilder(
@@ -1703,7 +1759,7 @@ Future<Uint8List> _buildBudgetPdf(
                       _field(controllers['description']!, 'Descripción'),
                       DropdownButtonFormField<String>(
                         value: units.contains(unit) ? unit : 'ud',
-                          decoration: const InputDecoration(labelText: 'Unidad'),
+                        decoration: const InputDecoration(labelText: 'Unidad'),
                         items: units.map((item) =>
                             DropdownMenuItem(value: item, child: Text(item))).toList(),
                         onChanged: (value) {
@@ -1791,7 +1847,7 @@ Future<Uint8List> _buildBudgetPdf(
           'height': TextEditingController(text: task['height']?.toString() ?? ''),
           'observations': TextEditingController(text: task['observations']?.toString() ?? ''),
         };
-        String unit = task['unit']?.toString() ?? 'ud';
+        String unit = _effectiveTaskUnit(task);
 
         final saved = await showDialog<bool>(
           context: context,
@@ -1905,7 +1961,7 @@ Future<Uint8List> _buildBudgetPdf(
           body: Column(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                 child: Column(
                   children: [
                     SizedBox(
@@ -1967,8 +2023,8 @@ Future<Uint8List> _buildBudgetPdf(
                                       leading: const Icon(Icons.subdirectory_arrow_right),
                                       title: Text(subtask['name'] ?? 'Subpartida'),
                                       subtitle: Text(
-                                        '${_taskQuantity(subtask).toStringAsFixed(2)} ${subtask['unit'] ?? 'ud'}'
-                                        ' · ${_number(subtask['unitPrice']).toStringAsFixed(2)} €/ud'
+                                        '${_taskQuantity(subtask).toStringAsFixed(2)} ${_taskUnit(subtask)}'
+                                        ' · ${_number(subtask['unitPrice']).toStringAsFixed(2)} €/${_taskUnit(subtask)}'
                                         '${(subtask['description'] ?? '').toString().isNotEmpty ? '\\n${subtask['description']}' : ''}',
                                       ),
                                       isThreeLine:
